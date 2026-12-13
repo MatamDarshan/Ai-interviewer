@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { Prisma, SessionStatus } from "@prisma/client";
+import { CodeEvaluationSchema, CodeRunnerLanguageSchema, VOICE_INTERVIEW_CONSENTS } from "@interviewer/shared-contracts";
 import type {
   CreatePhase5SessionRequest,
   InternalEvaluateAnswerRequest,
@@ -15,7 +16,8 @@ import type {
   InterviewTurnDto,
   SubmitInterviewAnswerRequest,
   TurnPromptKind,
-  UserRole
+  UserRole,
+  VoiceInterviewAccess
 } from "@interviewer/shared-contracts";
 import {
   evaluateAnswerWithAiService,
@@ -23,7 +25,7 @@ import {
   phraseQuestionWithAiService
 } from "../../clients/aiServiceClient.js";
 import { getEnv } from "../../config/env.js";
-import { ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { sanitizeUntrustedText } from "../../lib/textSanitizer.js";
@@ -34,6 +36,7 @@ import {
   type GenerateCompanyQuestionsFn
 } from "../interview-intelligence/interviewIntelligence.service.js";
 import type { KbHybridRetrieveFn } from "../kb/kbIntelligence.service.js";
+import { getCodingChallenge, gradeCodeSubmission } from "./codingChallenge.js";
 
 export type PhraseQuestionFn = (
   payload: Omit<InternalPhraseQuestionRequest, "requestId">,
@@ -104,6 +107,7 @@ function toTurnDto(row: {
   candidateAnswerText: string | null;
   submittedCodeSnippet: string | null;
   codeSandboxStatus: InterviewTurnDto["codeSandboxStatus"];
+  codeEvaluation: Prisma.JsonValue;
   answerStatus: InterviewTurnDto["answerStatus"];
   score: number | null;
   maxScore: number;
@@ -131,6 +135,7 @@ function toTurnDto(row: {
     candidateAnswerText: row.candidateAnswerText,
     submittedCodeSnippet: row.submittedCodeSnippet,
     codeSandboxStatus: row.codeSandboxStatus,
+    codeEvaluation: CodeEvaluationSchema.safeParse(row.codeEvaluation).data ?? null,
     answerStatus: row.answerStatus,
     score: row.score,
     maxScore: row.maxScore,
@@ -228,6 +233,7 @@ function formatSessionDetail(
     row.currentQuestionItemId && row.questionSet
       ? row.questionSet.items.find((i) => i.id === row.currentQuestionItemId)
       : undefined;
+  const currentTurn = row.turns.find((turn) => turn.turnIndex === row.currentTurnIndex);
 
   return {
     id: row.id,
@@ -250,6 +256,9 @@ function formatSessionDetail(
     currentTurnIndex: row.currentTurnIndex,
     currentPromptKind: row.currentPromptKind,
     currentPromptText: row.currentPromptText,
+    codingChallenge: currentTurn && currentTurn.candidateAnswerText === null
+      ? getCodingChallenge(currentTurn)
+      : null,
     currentQuestionMeta: currentItem
       ? {
           questionItemId: currentItem.id,
@@ -283,6 +292,17 @@ function assertSessionAccess(params: {
   if (params.actorRole === "CANDIDATE" && params.sessionUserId !== params.actorUserId) {
     throw new ForbiddenError("You can only access your own interview sessions");
   }
+}
+
+async function getMissingVoiceConsents(candidateId: string, sessionId: string) {
+  const latest = await Promise.all(VOICE_INTERVIEW_CONSENTS.map((consentType) =>
+    prisma.candidateConsent.findFirst({
+      where: { candidateId, consentType, OR: [{ sessionId: null }, { sessionId }] },
+      orderBy: [{ grantedAt: "desc" }, { id: "desc" }],
+      select: { granted: true }
+    })
+  ));
+  return VOICE_INTERVIEW_CONSENTS.filter((_, index) => latest[index]?.granted !== true);
 }
 
 export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
@@ -393,7 +413,7 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       };
     }
 
-    const questionAssessments = reportTurnsInput.map((t) => ({
+    const questionAssessments = reportTurnsInput.map((t, index) => ({
       turnIndex: t.turnIndex,
       questionCategory: t.questionCategory,
       sourceClassification: t.sourceClassification,
@@ -404,7 +424,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       maxScore: t.maxScore,
       observedEvidence: t.observedEvidence,
       missingSignals: t.missingSignals,
-      aiFeedback: t.aiFeedback
+      aiFeedback: t.aiFeedback,
+      codeEvaluation: CodeEvaluationSchema.safeParse(row.turns[index]?.codeEvaluation).data ?? null
     }));
 
     const created = await prisma.interviewReport.upsert({
@@ -984,12 +1005,35 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       if (!activeTurn || activeTurn.candidateAnswerText !== null) {
         throw new ConflictError("No open unanswered turn available in session");
       }
+      if (params.input.turnId && params.input.turnId !== activeTurn.id) {
+        throw new ConflictError("The submitted answer belongs to a previous turn", "STALE_INTERVIEW_TURN");
+      }
+      const assertVoiceConsent = async () => {
+        if (params.actorUserId !== row.candidate.userId ||
+          (await getMissingVoiceConsents(row.candidateId, row.id)).length > 0) {
+          throw new ForbiddenError("Microphone streaming and transcript retention consent are required for voice answers", "VOICE_CONSENT_REQUIRED");
+        }
+      };
+      const isVoiceAnswer = params.input.answerMode === "VOICE";
+      if (isVoiceAnswer) await assertVoiceConsent();
 
       const sanitizedAnswer = sanitizeUntrustedText(params.input.answerText).sanitizedText;
       const sanitizedCode = params.input.codeSnippet ?? null;
-      const sandboxStatus = sanitizedCode
-        ? ("PENDING_SANDBOX_PHASE6" as const)
-        : activeTurn.codeSandboxStatus;
+      const challenge = getCodingChallenge(activeTurn);
+      const language = CodeRunnerLanguageSchema.safeParse(params.input.codeLanguage);
+      let codeEvaluation;
+      if (challenge) {
+        if (!sanitizedCode?.trim() || !language.success || Buffer.byteLength(sanitizedCode) > 100_000) {
+          throw new BadRequestError("Submit a program in Python, C, C++, Java, or JavaScript for this exercise", "CODING_SUBMISSION_REQUIRED");
+        }
+        codeEvaluation = await gradeCodeSubmission({
+          challenge, turnId: activeTurn.id, language: language.data, source: sanitizedCode
+        });
+        if (isVoiceAnswer) await assertVoiceConsent();
+      }
+      const sandboxStatus = codeEvaluation
+        ? codeEvaluation.tests ? "COMPLETED" : "UNAVAILABLE"
+        : sanitizedCode ? "PENDING_SANDBOX_PHASE6" : activeTurn.codeSandboxStatus;
 
       const now = new Date();
       const deltaSec = row.lastResumedAt
@@ -1001,18 +1045,30 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       );
 
       // 2. Persist candidate answer IMMEDIATELY before calling AI evaluator (zero answer loss on timeout/failure)
-      await prisma.interviewTurn.update({
-        where: { id: activeTurn.id },
+      const recorded = await prisma.interviewTurn.updateMany({
+        where: {
+          id: activeTurn.id,
+          candidateAnswerText: null,
+          session: { version: row.version }
+        },
         data: {
           idempotencyKey: params.input.idempotencyKey,
           candidateAnswerText: sanitizedAnswer,
           submittedCodeSnippet: sanitizedCode,
           codeLanguage: params.input.codeLanguage ?? null,
           codeSandboxStatus: sandboxStatus,
+          codeEvaluation,
           answerStatus: "RECORDED",
           answeredAt: now
         }
       });
+      if (!recorded.count) {
+        const latest = await fetchFullSessionOrThrow(row.id);
+        if (latest.turns.some((turn) => turn.idempotencyKey === params.input.idempotencyKey)) {
+          return { session: formatSessionDetail(latest), duplicateIgnored: true };
+        }
+        throw new ConflictError("The interview changed while the answer was being submitted", "STALE_INTERVIEW_TURN");
+      }
 
       const currentItem = row.questionSet?.items.find((i) => i.id === activeTurn.questionItemId);
       const fallbackRubric = {
@@ -1050,8 +1106,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
               ? (currentItem!.evidenceRequirements as string[])
               : [],
             candidateAnswerText: sanitizedAnswer,
-            codeSnippet: sanitizedCode,
-            codeLanguage: params.input.codeLanguage ?? null
+            codeSnippet: challenge ? null : sanitizedCode,
+            codeLanguage: challenge ? null : params.input.codeLanguage ?? null
           },
           correlationId
         );
@@ -1354,6 +1410,19 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
         session: formatSessionDetail(await fetchFullSessionOrThrow(row.id)),
         duplicateIgnored: false
       };
+    },
+
+    async getVoiceAccess(params: { sessionId: string; actorUserId: string }): Promise<VoiceInterviewAccess> {
+      const row = await prisma.interviewSession.findUnique({
+        where: { id: params.sessionId },
+        select: { id: true, candidateId: true, candidate: { select: { userId: true } } }
+      });
+      if (!row) throw new NotFoundError("Interview session not found");
+      if (row.candidate.userId !== params.actorUserId) {
+        throw new ForbiddenError("You can only use voice mode for your own interview session");
+      }
+      const missingConsents = await getMissingVoiceConsents(row.candidateId, row.id);
+      return { allowed: missingConsents.length === 0, missingConsents };
     },
 
     async getOrGenerateReport(params: {

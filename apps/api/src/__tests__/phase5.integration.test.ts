@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
 
 import { createApp } from "../app.js";
+import { resetEnvCacheForTests } from "../config/env.js";
 import { hashPassword } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
 import { closeRedisClient } from "../lib/redis.js";
@@ -462,4 +463,102 @@ describe("Phase 5 live end-to-end interview lifecycle, deterministic engine, res
     expect(firstTurn.score).toBeNull();
     expect(firstTurn.evaluationError).toContain("Simulated Gemini API 504 timeout");
   });
+
+  it.skipIf(!process.env.TEST_CODE_RUNNER_URL)("grades a coding turn and persists only aggregate test results in the interview report", async () => {
+    const previousUrl = process.env.CODE_RUNNER_URL;
+    process.env.CODE_RUNNER_URL = process.env.TEST_CODE_RUNNER_URL;
+    resetEnvCacheForTests();
+    try {
+      const created = await request(app).post("/api/v1/interviews/sessions")
+        .set("authorization", `Bearer ${candAToken}`)
+        .send({ resumeId: resumeAId, companySlug, roleNormalized });
+      expect(created.status).toBe(201);
+      const sessionPath = `/api/v1/interviews/sessions/${created.body.id}`;
+      const started = await request(app).post(`${sessionPath}/start`)
+        .set("authorization", `Bearer ${candAToken}`);
+      expect(started.status).toBe(200);
+      const turn = started.body.turns[0];
+      await prisma.interviewTurn.update({ where: { id: turn.id }, data: { questionCategory: "CODING" } });
+
+      const active = await request(app).get(sessionPath).set("authorization", `Bearer ${candAToken}`);
+      const challenge = active.body.codingChallenge;
+      expect(Object.keys(challenge).sort()).toEqual(["exampleInput", "exampleOutput", "id", "prompt", "title"]);
+      const expression = challenge.id === "array-max-v1" ? "max(values)" : "len(set(values))";
+      const submission = {
+        turnId: turn.id,
+        idempotencyKey: `phase6-${runId}`,
+        answerText: "I would explain the trade-offs, constraints, and correctness of the solution.",
+        codeLanguage: "python",
+        codeSnippet: `input()\nvalues = list(map(int, input().split()))\nprint(${expression})`
+      };
+      const graded = await request(app).post(`${sessionPath}/answers`)
+        .set("authorization", `Bearer ${candAToken}`).send(submission);
+      expect(graded.status).toBe(200);
+      const result = {
+        challengeId: challenge.id, language: "python",
+        tests: { total: 4, passed: 4, outcomes: { PASSED: 4 } }
+      };
+      expect(graded.body.session.turns[0].codeSandboxStatus).toBe("COMPLETED");
+      expect(graded.body.session.turns[0].codeEvaluation).toEqual(result);
+      const replay = await request(app).post(`${sessionPath}/answers`)
+        .set("authorization", `Bearer ${candAToken}`).send(submission);
+      expect(replay.body.duplicateIgnored).toBe(true);
+      if (graded.body.session.status === "IN_PROGRESS") {
+        await request(app).post(`${sessionPath}/complete`).set("authorization", `Bearer ${candAToken}`);
+      }
+      const report = await request(app).get(`${sessionPath}/report`).set("authorization", `Bearer ${candAToken}`);
+      expect(report.status).toBe(200);
+      expect(report.body.questionAssessments[0].codeEvaluation).toEqual(result);
+    } finally {
+      if (previousUrl === undefined) delete process.env.CODE_RUNNER_URL;
+      else process.env.CODE_RUNNER_URL = previousUrl;
+      resetEnvCacheForTests();
+    }
+  }, 60_000);
+
+  it("requires current microphone and transcript consent for a voice answer", async () => {
+    const auth = `Bearer ${candAToken}`;
+    const created = await request(app).post("/api/v1/interviews/sessions")
+      .set("authorization", auth).send({ resumeId: resumeAId, companySlug, roleNormalized });
+    expect(created.status).toBe(201);
+    const sessionId = created.body.id;
+    const sessionPath = `/api/v1/interviews/sessions/${sessionId}`;
+    const started = await request(app).post(`${sessionPath}/start`).set("authorization", auth);
+    expect(started.status).toBe(200);
+    const voiceAnswer = {
+      turnId: started.body.turns[0].id,
+      idempotencyKey: `voice-${runId}`,
+      answerMode: "VOICE",
+      answerText: "I would commit the data and outbox message in the same transaction."
+    };
+    const submit = () => request(app).post(`${sessionPath}/answers`).set("authorization", auth).send(voiceAnswer);
+    const voiceAccess = () => request(app).get(`${sessionPath}/voice-access`).set("authorization", auth);
+    const consent = (consentType: string, granted: boolean, scope?: string) => request(app)
+      .post("/api/v1/candidates/me/consents").set("authorization", auth)
+      .send({ consentType, granted, sessionId: scope });
+
+    expect((await voiceAccess()).body).toEqual({
+      allowed: false, missingConsents: ["MICROPHONE_STREAMING", "TRANSCRIPT_RETENTION"]
+    });
+    expect((await request(app).get(`${sessionPath}/voice-access`)
+      .set("authorization", `Bearer ${candBToken}`)).status).toBe(403);
+    expect((await submit()).body.error.code).toBe("VOICE_CONSENT_REQUIRED");
+    expect((await consent("MICROPHONE_STREAMING", true)).status).toBe(201);
+    expect((await voiceAccess()).body).toEqual({ allowed: false, missingConsents: ["TRANSCRIPT_RETENTION"] });
+    expect((await consent("TRANSCRIPT_RETENTION", true, sessionId)).status).toBe(201);
+    expect((await voiceAccess()).body).toEqual({ allowed: true, missingConsents: [] });
+    const otherSession = await request(app).post("/api/v1/interviews/sessions")
+      .set("authorization", auth).send({ resumeId: resumeAId, companySlug, roleNormalized });
+    expect(otherSession.status).toBe(201);
+    expect((await request(app).get(`/api/v1/interviews/sessions/${otherSession.body.id}/voice-access`)
+      .set("authorization", auth)).body).toEqual({ allowed: false, missingConsents: ["TRANSCRIPT_RETENTION"] });
+    expect((await consent("MICROPHONE_STREAMING", false, sessionId)).status).toBe(201);
+    expect((await submit()).body.error.code).toBe("VOICE_CONSENT_REQUIRED");
+    expect((await consent("MICROPHONE_STREAMING", true, sessionId)).status).toBe(201);
+    const saved = await submit();
+    expect(saved.status).toBe(200);
+    expect(saved.body.session.turns[0].candidateAnswerText).toBe(voiceAnswer.answerText);
+    expect((await consent("MICROPHONE_STREAMING", false, sessionId)).status).toBe(201);
+    expect((await submit()).body.duplicateIgnored).toBe(true);
+  }, 40_000);
 });

@@ -25,9 +25,43 @@ export type TurnPromptKind = z.infer<typeof TurnPromptKindSchema>;
 export const CodingSandboxHookStatusSchema = z.enum([
   "NOT_APPLICABLE",
   "PENDING_SANDBOX_PHASE6",
-  "SKIPPED_TEXT_ONLY"
+  "SKIPPED_TEXT_ONLY",
+  "COMPLETED",
+  "UNAVAILABLE"
 ]);
 export type CodingSandboxHookStatus = z.infer<typeof CodingSandboxHookStatusSchema>;
+
+export const CodeRunnerLanguageSchema = z.enum(["python", "c", "cpp", "java", "javascript"]);
+export type CodeRunnerLanguage = z.infer<typeof CodeRunnerLanguageSchema>;
+
+export const CodingChallengeSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  prompt: z.string(),
+  exampleInput: z.string(),
+  exampleOutput: z.string()
+});
+export type CodingChallenge = z.infer<typeof CodingChallengeSchema>;
+
+const CodeTestOutcomeSchema = z.enum([
+  "PASSED", "WRONG_ANSWER", "COMPILE_ERROR", "RUNTIME_ERROR", "TIME_LIMIT", "RESOURCE_LIMIT", "OUTPUT_LIMIT"
+]);
+
+export const CodeTestSummarySchema = z.object({
+  total: z.number().int().min(1).max(6),
+  passed: z.number().int().nonnegative(),
+  outcomes: z.record(CodeTestOutcomeSchema, z.number().int().positive())
+}).refine(({ total, passed, outcomes }) =>
+  passed === (outcomes.PASSED ?? 0) &&
+  total === Object.values(outcomes).reduce((sum, count) => sum + count, 0)
+);
+
+export const CodeEvaluationSchema = z.object({
+  challengeId: z.string(),
+  language: CodeRunnerLanguageSchema,
+  tests: CodeTestSummarySchema.nullable()
+});
+export type CodeEvaluation = z.infer<typeof CodeEvaluationSchema>;
 
 export const CreatePhase5SessionRequestSchema = z.object({
   resumeId: z.string().uuid(),
@@ -57,9 +91,18 @@ export type InterviewSessionLifecycleAction = z.infer<
   typeof InterviewSessionLifecycleActionSchema
 >;
 
+export const VOICE_INTERVIEW_CONSENTS = ["MICROPHONE_STREAMING", "TRANSCRIPT_RETENTION"] as const;
+export const VoiceInterviewAccessSchema = z.object({
+  allowed: z.boolean(),
+  missingConsents: z.array(z.enum(VOICE_INTERVIEW_CONSENTS))
+});
+export type VoiceInterviewAccess = z.infer<typeof VoiceInterviewAccessSchema>;
+
 export const SubmitInterviewAnswerRequestSchema = z.object({
+  turnId: z.string().uuid().optional(),
   idempotencyKey: z.string().trim().min(8).max(120),
   answerText: z.string().trim().min(1).max(20000),
+  answerMode: z.enum(["TEXT", "VOICE"]).optional(),
   codeSnippet: z.string().max(25000).optional(),
   codeLanguage: z.string().trim().max(40).optional(),
   requestAssistance: z.enum(["NONE", "CLARIFICATION", "HINT"]).default("NONE"),
@@ -231,6 +274,7 @@ export const InterviewTurnDtoSchema = z.object({
   candidateAnswerText: z.string().nullable(),
   submittedCodeSnippet: z.string().nullable(),
   codeSandboxStatus: CodingSandboxHookStatusSchema,
+  codeEvaluation: CodeEvaluationSchema.nullable().optional(),
   answerStatus: AnswerSubmissionStatusSchema,
   score: z.number().nullable(),
   maxScore: z.number(),
@@ -283,7 +327,8 @@ export const InterviewReportDtoSchema = z.object({
       maxScore: z.number(),
       observedEvidence: z.array(z.string()),
       missingSignals: z.array(z.string()),
-      aiFeedback: z.string().nullable()
+      aiFeedback: z.string().nullable(),
+      codeEvaluation: CodeEvaluationSchema.nullable().optional()
     })
   ),
   provenanceNote: z.string(),
@@ -322,6 +367,7 @@ export const InterviewSessionDetailDtoSchema = z.object({
   currentTurnIndex: z.number().int().nonnegative(),
   currentPromptKind: TurnPromptKindSchema,
   currentPromptText: z.string().nullable(),
+  codingChallenge: CodingChallengeSchema.nullable().optional(),
   currentQuestionMeta: z
     .object({
       questionItemId: z.string().uuid(),

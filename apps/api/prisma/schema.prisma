@@ -64,6 +64,8 @@ enum CodingSandboxHookStatus {
   NOT_APPLICABLE
   PENDING_SANDBOX_PHASE6
   SKIPPED_TEXT_ONLY
+  COMPLETED
+  UNAVAILABLE
 }
 
 enum ClaimType {
@@ -661,6 +663,7 @@ model InterviewTurn {
   submittedCodeSnippet String?                      @map("submitted_code_snippet") @db.Text
   codeLanguage         String?                      @map("code_language")
   codeSandboxStatus    CodingSandboxHookStatus      @default(NOT_APPLICABLE) @map("code_sandbox_status")
+  codeEvaluation       Json?                        @map("code_evaluation")
   answerStatus         AnswerSubmissionStatus       @default(RECORDED) @map("answer_status")
   score                Float?
   maxScore             Float                        @default(10) @map("max_score")

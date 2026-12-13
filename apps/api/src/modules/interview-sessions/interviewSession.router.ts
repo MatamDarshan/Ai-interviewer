@@ -183,6 +183,17 @@ export function createInterviewSessionRouter(
     }
   });
 
+  router.get("/sessions/:id/voice-access", async (req, res, next) => {
+    try {
+      const result = await service.getVoiceAccess({
+        sessionId: UuidSchema.parse(req.params.id), actorUserId: req.auth!.userId
+      });
+      res.status(200).set("Cache-Control", "no-store").json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/sessions/:id/report", async (req, res, next) => {
     try {
       const sessionId = UuidSchema.parse(req.params.id);

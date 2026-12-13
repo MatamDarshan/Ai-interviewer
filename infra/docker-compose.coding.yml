@@ -1,0 +1,41 @@
+services:
+  code-runner:
+    build:
+      context: ../apps/code-runner
+      target: broker
+    environment:
+      CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?Set a private CODE_RUNNER_TOKEN of at least 32 characters}
+      CODE_SANDBOX_RUNTIME: ${CODE_SANDBOX_RUNTIME:-runc}
+    ports:
+      - "127.0.0.1:${CODE_RUNNER_PORT:-8200}:8200"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=4m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8200), 2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+    networks:
+      - coding_control
+
+  api:
+    depends_on:
+      code-runner:
+        condition: service_healthy
+    environment:
+      CODE_RUNNER_URL: http://code-runner:8200
+      CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?Set a private CODE_RUNNER_TOKEN of at least 32 characters}
+    networks:
+      - interviewer_net
+      - coding_control
+
+networks:
+  coding_control:
+    driver: bridge

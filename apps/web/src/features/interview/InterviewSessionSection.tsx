@@ -1,13 +1,29 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { CodeRunnerLanguageSchema, VoiceInterviewAccessSchema, type CodeEvaluation, type CodeRunnerLanguage } from "@interviewer/shared-contracts";
 import type {
   AuthSessionResponse,
   InterviewReportDto,
   InterviewSessionDetailDto,
-  ResumeListItemDto
+  ResumeListItemDto,
+  SubmitInterviewAnswerRequest
 } from "@interviewer/shared-contracts";
 import { apiFetch } from "../../lib/apiClient";
+import { VoiceInterviewControls } from "./VoiceInterviewControls";
 
 const ACTIVE_SESSION_STORAGE_KEY = "ai_interviewer_active_session_id";
+const languageLabels = { python: "Python", c: "C", cpp: "C++", java: "Java", javascript: "JavaScript" };
+
+function CodingResult({ evaluation }: { evaluation: CodeEvaluation }) {
+  const { language, tests } = evaluation;
+  return (
+    <p className="text-sky-200">
+      Coding exercise ({languageLabels[language]}) · {tests ? `${tests.passed}/${tests.total} tests passed` : "Execution unavailable"}
+      {tests && Object.entries(tests.outcomes).filter(([outcome]) => outcome !== "PASSED").map(([outcome, count]) => (
+        <span key={outcome}> · {count} {outcome.toLowerCase().replaceAll("_", " ")}</span>
+      ))}
+    </p>
+  );
+}
 
 interface CompanyOption {
   id: string;
@@ -23,6 +39,7 @@ interface InterviewSessionSectionProps {
   resumes: ResumeListItemDto[];
   onError: (err: unknown) => void;
   onNotice: (msg: string | null) => void;
+  onManageVoiceConsent: () => void;
 }
 
 function formatClock(totalSec: number): string {
@@ -36,7 +53,8 @@ export function InterviewSessionSection({
   onSessionRefreshed,
   resumes,
   onError,
-  onNotice
+  onNotice,
+  onManageVoiceConsent
 }: InterviewSessionSectionProps) {
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [sessionsList, setSessionsList] = useState<InterviewSessionDetailDto[]>([]);
@@ -55,8 +73,24 @@ export function InterviewSessionSection({
   const [answerText, setAnswerText] = useState("");
   const [codeSnippet, setCodeSnippet] = useState("");
   const [codeLanguage, setCodeLanguage] = useState("typescript");
+  const [sandboxLanguage, setSandboxLanguage] = useState<CodeRunnerLanguage>("python");
   const [busy, setBusy] = useState(false);
   const [liveSec, setLiveSec] = useState(0);
+  const pendingSubmission = useRef<{ turnId: string; fingerprint: string; key: string } | null>(null);
+  const submitting = useRef(false);
+  const voiceDraftTurn = useRef<string | null>(null);
+  const codingChallenge = activeSession?.codingChallenge;
+  const activeTurn = activeSession?.turns.find((turn) => turn.turnIndex === activeSession.currentTurnIndex);
+  const voiceSessionId = activeSession?.id;
+  const answerDisabled = busy || !answerText.trim() || Boolean(codingChallenge && !codeSnippet.trim());
+
+  const checkVoiceAccess = useCallback(async () => {
+    if (!voiceSessionId || !session.candidateProfile) return false;
+    const result = await apiFetch<unknown>(`/api/v1/interviews/sessions/${voiceSessionId}/voice-access`, {
+      accessToken: session.accessToken, onSessionRefreshed, retryOn401: true
+    });
+    return VoiceInterviewAccessSchema.parse(result).allowed;
+  }, [voiceSessionId, session.candidateProfile, session.accessToken, onSessionRefreshed]);
 
   const loadSessionsAndCompanies = useCallback(async () => {
     try {
@@ -212,8 +246,26 @@ export function InterviewSessionSection({
     }
   };
 
-  const handleSubmitAnswer = async (requestAssistance: "NONE" | "CLARIFICATION" | "HINT") => {
-    if (!activeSession || !answerText.trim()) return;
+  const handleSubmitAnswer = async (
+    requestAssistance: SubmitInterviewAnswerRequest["requestAssistance"],
+    text = answerText,
+    answerMode: SubmitInterviewAnswerRequest["answerMode"] = voiceDraftTurn.current === activeTurn?.id ? "VOICE" : "TEXT"
+  ) => {
+    if (!activeSession || !activeTurn || activeTurn.candidateAnswerText !== null ||
+      busy || submitting.current || !text.trim() || (codingChallenge && !codeSnippet.trim())) return;
+    const body = {
+      turnId: activeTurn.id,
+      answerText: text.trim(),
+      answerMode,
+      codeSnippet: codeSnippet.trim() ? codeSnippet : undefined,
+      codeLanguage: codeSnippet.trim() ? (codingChallenge ? sandboxLanguage : codeLanguage) : undefined,
+      requestAssistance
+    };
+    const fingerprint = JSON.stringify(body);
+    if (pendingSubmission.current?.fingerprint !== fingerprint || pendingSubmission.current.turnId !== activeTurn.id) {
+      pendingSubmission.current = { turnId: activeTurn.id, fingerprint, key: crypto.randomUUID() };
+    }
+    submitting.current = true;
     setBusy(true);
     try {
       const res = await apiFetch<{ session: InterviewSessionDetailDto; duplicateIgnored: boolean }>(
@@ -224,15 +276,14 @@ export function InterviewSessionSection({
           onSessionRefreshed,
           retryOn401: true,
           body: {
-            idempotencyKey: crypto.randomUUID(),
-            answerText: answerText.trim(),
-            codeSnippet: codeSnippet.trim() ? codeSnippet : undefined,
-            codeLanguage: codeSnippet.trim() ? codeLanguage : undefined,
-            requestAssistance,
+            ...body,
+            idempotencyKey: pendingSubmission.current.key,
             clientElapsedSec: liveSec
           }
         }
       );
+      pendingSubmission.current = null;
+      voiceDraftTurn.current = null;
       updateActiveSession(res.session);
       setAnswerText("");
       setCodeSnippet("");
@@ -244,8 +295,16 @@ export function InterviewSessionSection({
     } catch (err) {
       onError(err);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
+  };
+
+  const handleVoiceTranscript = (turnId: string, text: string, autoSubmit: boolean) => {
+    if (activeTurn?.id !== turnId || activeSession?.status !== "IN_PROGRESS" || busy) return;
+    voiceDraftTurn.current = turnId;
+    setAnswerText(text);
+    if (autoSubmit) void handleSubmitAnswer("NONE", text, "VOICE");
   };
 
   const handleFetchReport = async () => {
@@ -282,11 +341,10 @@ export function InterviewSessionSection({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Phase 5 · Autonomous Text-Based Interview Workspace
+              Technical interview
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Deterministic state machine enforcing mandatory topic coverage, dynamic duration
-              extension, rubric scoring, and session recovery across refreshes.
+              Choose a role and resume to start. You can switch to voice mode once the interview begins.
             </p>
           </div>
           <button
@@ -562,10 +620,27 @@ export function InterviewSessionSection({
 
               <p className="text-sm leading-relaxed text-white">{activeSession.currentPromptText}</p>
 
+              {activeTurn?.candidateAnswerText === null && session.candidateProfile && (
+                <VoiceInterviewControls
+                  key={activeSession.id}
+                  turnId={activeTurn.id}
+                  prompt={activeSession.currentPromptText}
+                  busy={busy}
+                  requiresCode={Boolean(codingChallenge)}
+                  checkVoiceAccess={checkVoiceAccess}
+                  onManageConsent={onManageVoiceConsent}
+                  onTranscript={handleVoiceTranscript}
+                />
+              )}
+
               <textarea
+                aria-label="Interview answer"
                 rows={5}
                 value={answerText}
-                onChange={(e) => setAnswerText(e.target.value)}
+                onChange={(e) => {
+                  if (!e.target.value.trim()) voiceDraftTurn.current = null;
+                  setAnswerText(e.target.value);
+                }}
                 placeholder="Write a clear technical explanation referencing invariants, complexity, trade-offs, and evidence..."
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-white placeholder-slate-500"
               />
@@ -573,20 +648,48 @@ export function InterviewSessionSection({
               {(activeSession.currentQuestionMeta?.questionCategory === "CODING" ||
                 activeSession.currentQuestionMeta?.questionCategory === "DEBUGGING") && (
                 <div className="space-y-2">
+                  {codingChallenge && (
+                    <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-slate-200">
+                      <h3 className="font-semibold">Coding exercise · {codingChallenge.title}</h3>
+                      <p>{codingChallenge.prompt}</p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>Example input<pre className="mt-1 whitespace-pre-wrap text-xs">{codingChallenge.exampleInput}</pre></div>
+                        <div>Example output<pre className="mt-1 whitespace-pre-wrap text-xs">{codingChallenge.exampleOutput}</pre></div>
+                      </div>
+                      <p className="text-xs text-slate-400">Read from stdin and write to stdout. Use a Main class for Java.</p>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>Optional Code Solution (text mode — Phase 6 sandbox hook prepared)</span>
-                    <input
-                      type="text"
-                      value={codeLanguage}
-                      onChange={(e) => setCodeLanguage(e.target.value)}
-                      className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
-                    />
+                    <label htmlFor="interview-code">{codingChallenge ? "Program (graded on submission)" : "Optional code snippet"}</label>
+                    {codingChallenge ? (
+                      <select
+                        aria-label="Programming language"
+                        value={sandboxLanguage}
+                        onChange={(e) => setSandboxLanguage(CodeRunnerLanguageSchema.parse(e.target.value))}
+                        className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                      >
+                        {CodeRunnerLanguageSchema.options.map((language) => (
+                          <option key={language} value={language}>{languageLabels[language]}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        aria-label="Programming language"
+                        type="text"
+                        value={codeLanguage}
+                        onChange={(e) => setCodeLanguage(e.target.value)}
+                        className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                      />
+                    )}
                   </div>
                   <textarea
-                    rows={4}
+                    id="interview-code"
+                    rows={codingChallenge ? 10 : 4}
+                    maxLength={25000}
+                    spellCheck={false}
                     value={codeSnippet}
                     onChange={(e) => setCodeSnippet(e.target.value)}
-                    placeholder="// Optional code snippet"
+                    placeholder={codingChallenge ? "Enter your complete program" : "Optional code snippet"}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-emerald-200 placeholder-slate-600"
                   />
                 </div>
@@ -595,7 +698,7 @@ export function InterviewSessionSection({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={busy || !answerText.trim()}
+                  disabled={answerDisabled}
                   onClick={() => void handleSubmitAnswer("NONE")}
                   className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
                 >
@@ -603,7 +706,7 @@ export function InterviewSessionSection({
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !answerText.trim()}
+                  disabled={answerDisabled}
                   onClick={() => void handleSubmitAnswer("CLARIFICATION")}
                   className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
                 >
@@ -611,7 +714,7 @@ export function InterviewSessionSection({
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !answerText.trim()}
+                  disabled={answerDisabled}
                   onClick={() => void handleSubmitAnswer("HINT")}
                   className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
                 >
@@ -646,6 +749,7 @@ export function InterviewSessionSection({
                       </span>
                     </div>
                     <p className="text-slate-300">{t.candidateAnswerText}</p>
+                    {t.codeEvaluation && <CodingResult evaluation={t.codeEvaluation} />}
                     {t.observedEvidence.length > 0 && (
                       <p className="text-emerald-300">
                         Observed Evidence: {t.observedEvidence.join(" | ")}
@@ -682,6 +786,12 @@ export function InterviewSessionSection({
 
               <p className="text-sm text-slate-200">{report.summary}</p>
               <p className="text-slate-400">{report.provenanceNote}</p>
+              {report.questionAssessments.map((assessment) => assessment.codeEvaluation && (
+                <div key={assessment.turnIndex} className="space-y-1">
+                  <p className="font-semibold text-slate-200">Turn {assessment.turnIndex}</p>
+                  <CodingResult evaluation={assessment.codeEvaluation} />
+                </div>
+              ))}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">

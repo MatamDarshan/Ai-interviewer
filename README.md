@@ -8,7 +8,7 @@ A modular, contract-driven monorepo designed for reproducible two-developer coll
 - **`packages/shared-contracts`** — Shared Zod schemas, enums, and internal service contracts
 - **`infra/`** — Reproducible Docker Compose stack (`postgres`, `redis`, `qdrant`, optional `full` app profile, and isolated Judge0 smoke-test compose)
 
-> Phase 1A through Phase 5 implement infrastructure (`postgres`, `redis`, `qdrant`, `clamav`), schema/migrations, shared contracts, auth/RBAC/audit, resume analysis, the CSE Knowledge Base & hybrid retrieval (`all-MiniLM-L6-v2` + BM25 + reranker), company intelligence & question generation, and the **Autonomous Text-Based Interview Engine** (deterministic state machine, pause/resume/recovery, idempotent answers, rubric scoring, mandatory-topic enforcement, comprehensive reports, and React Live Interview UI). Live audio/video streaming and sandboxed code execution belong to Phase 6.
+> Phases 1–5 implement infrastructure, authentication, resume analysis, hybrid knowledge-base retrieval, company intelligence, question generation, and the **autonomous text interview engine**. Phase 6 adds opt-in coding execution and deterministic grading. Phase 7 adds opt-in voice interviews on supported browsers.
 
 ---
 
@@ -172,7 +172,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete GitHub workflow, includi
 
 ---
 
-## Judge0 Cgroup Compatibility Smoke Test (Isolated)
+## Phase 6 Coding Interviews
+
+See the [coding runner setup and verification guide](docs/api/phase6.md) for Docker Compose setup, supported languages, and the interview submission and report fields.
+
+## Phase 7 Voice Interviews
+
+See the [voice interview guide](docs/api/phase7.md) for microphone and transcript consent, browser requirements, and how voice answers advance the interview.
+
+## Historical Judge0 Cgroup Compatibility Smoke Test
 
 Start the isolated Judge0 stack:
 ```bash
@@ -184,4 +192,4 @@ Stop and clean up Judge0:
 docker compose --env-file .env -f infra/docker-compose.judge0.yml down -v
 ```
 
-> **Verified Host Compatibility Finding (cgroup v2):** `judge0/judge0:1.13.1` uses `isolate` compiled for **cgroup v1** (`/sys/fs/cgroup/memory/...`). On hosts running **cgroup v2 (`cgroup2fs`)** (default in modern Docker Desktop / WSL2 and newer Linux distros), Judge0 fails execution with `Failed to create control group /sys/fs/cgroup/memory/box-0/: No such file or directory` (API status 13). Before Phase 5 coding execution, either configure cgroup v1 (`systemd.unified_cgroup_hierarchy=0` in `.wslconfig` / kernel args) or switch to a cgroup-v2-compatible Judge0/sandbox image.
+> `judge0/judge0:1.13.1` failed execution on the project's cgroup v2 Docker Desktop host with `Failed to create control group /sys/fs/cgroup/memory/box-0/`. Phase 6 uses the dedicated coding runner described above.

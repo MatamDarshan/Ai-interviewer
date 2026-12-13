@@ -17,6 +17,8 @@ const EnvSchema = z.object({
   QDRANT_URL: z.string().url("QDRANT_URL must be a valid URL"),
   QDRANT_API_KEY: z.string().optional().default(""),
   AI_SERVICE_URL: z.string().url("AI_SERVICE_URL must be a valid URL"),
+  CODE_RUNNER_URL: z.string().url().or(z.literal("")).default(""),
+  CODE_RUNNER_TOKEN: z.string().default(""),
   INTERNAL_SERVICE_HMAC_SECRET: z
     .string()
     .min(16, "INTERNAL_SERVICE_HMAC_SECRET must be at least 16 characters"),
@@ -46,6 +48,9 @@ const EnvSchema = z.object({
   RESUME_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
   REPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(90)
+}).refine((env) => !env.CODE_RUNNER_URL || env.CODE_RUNNER_TOKEN.length >= 32, {
+  path: ["CODE_RUNNER_TOKEN"],
+  message: "CODE_RUNNER_TOKEN must be at least 32 characters when the runner is enabled"
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;

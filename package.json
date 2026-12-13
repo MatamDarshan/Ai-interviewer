@@ -11,7 +11,7 @@
   "scripts": {
     "build": "npm run build --workspace=@interviewer/shared-contracts && npm run build --workspace=@interviewer/api && npm run build --workspace=@interviewer/web",
     "typecheck": "npm run typecheck --workspace=@interviewer/shared-contracts && npm run typecheck --workspace=@interviewer/api && npm run typecheck --workspace=@interviewer/web",
-    "test": "npm run test --workspace=@interviewer/shared-contracts && npm run test --workspace=@interviewer/api",
+    "test": "npm run test --workspace=@interviewer/shared-contracts && npm run test --workspace=@interviewer/api && npm run test --workspace=@interviewer/web",
     "db:generate": "npm run db:generate --workspace=@interviewer/api",
     "db:migrate": "npm run db:migrate --workspace=@interviewer/api",
     "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@interviewer/api",

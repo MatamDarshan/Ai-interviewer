@@ -458,10 +458,7 @@ export default function App() {
     <main className="mx-auto max-w-4xl px-6 py-10">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-sky-400">
-            Phase 5 · Autonomous Technical Interview Engine
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold text-white">
+          <h1 className="text-2xl font-semibold text-white">
             AI Autonomous Interviewer
           </h1>
         </div>
@@ -685,7 +682,7 @@ export default function App() {
               <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-6">
                 <h2 className="text-sm font-semibold text-white">Privacy & Consent Records</h2>
                 <p className="text-xs text-slate-400">
-                  Raw audio retention is disabled by policy. Consents are append-only and audited.
+                  Voice interviews use your browser’s speech provider and save submitted transcripts as interview answers. Microphone streaming and transcript retention require your consent.
                 </p>
                 {CONSENT_TYPES.map((type) => {
                   const latest = latestConsents[type];
@@ -785,6 +782,7 @@ export default function App() {
             resumes={resumes}
             onError={handleError}
             onNotice={setNotice}
+            onManageVoiceConsent={() => setTab("candidate")}
           />
         )
       )}
