@@ -1,0 +1,100 @@
+{
+  "warning": "SYNTHETIC TEST DATA ONLY — Fictional company and synthetic interview experiences for Phase 4A automated testing.",
+  "isSynthetic": true,
+  "company": {
+    "slug": "acme-cloud-synthetic",
+    "name": "Acme Cloud Systems (Synthetic)",
+    "officialDomain": "acme-cloud.example.edu",
+    "engineeringBlogUrl": "https://engineering.acme-cloud.example.edu/blog",
+    "isSynthetic": true
+  },
+  "role": {
+    "title": "Backend Distributed Systems Engineer",
+    "normalizedRole": "backend-distributed-systems-engineer",
+    "department": "Core Infrastructure (Synthetic)",
+    "description": "Synthetic role focusing on high-throughput RPC services, PostgreSQL storage internals, and fault-tolerant consensus.",
+    "expectations": {
+      "coreAreas": ["Distributed Systems", "PostgreSQL Internals", "Concurrency"],
+      "languages": ["Go", "TypeScript", "Python"]
+    },
+    "isSynthetic": true
+  },
+  "officialJobDescription": {
+    "roleNormalized": "backend-distributed-systems-engineer",
+    "title": "Backend Distributed Systems Engineer JD (Synthetic)",
+    "content": "Design idempotent storage APIs, reason about WAL durability and replication lag, and debug production latency tail spikes.",
+    "expectations": { "minSignals": ["idempotency", "transaction isolation", "backpressure"] },
+    "provenanceType": "OFFICIAL_COMPANY_INFO",
+    "sourceUrl": "https://acme-cloud.example.edu/careers/backend-distributed-systems",
+    "sourceTitle": "Acme Cloud Official Careers Page (Synthetic)",
+    "publisher": "acme-cloud.example.edu",
+    "publicationDate": "2026-11-15T00:00:00Z",
+    "isSynthetic": true
+  },
+  "interviewRounds": [
+    {
+      "roleNormalized": "backend-distributed-systems-engineer",
+      "roundOrder": 1,
+      "roundType": "CODING",
+      "title": "Concurrent Rate Limiter & Bug Hunt (Synthetic)",
+      "typicalDurationMin": 45,
+      "description": "Implement a token-bucket limiter and trace race conditions under clock skew.",
+      "focusAreas": ["Concurrency", "Data Structures"],
+      "kbDomainHints": ["dsa", "os"],
+      "provenanceType": "OFFICIAL_COMPANY_INFO",
+      "sourceUrl": "https://acme-cloud.example.edu/careers/interview-process",
+      "sourceTitle": "Acme Cloud Interview Guide (Synthetic)",
+      "isSynthetic": true
+    },
+    {
+      "roleNormalized": "backend-distributed-systems-engineer",
+      "roundOrder": 2,
+      "roundType": "SYSTEM_DESIGN",
+      "title": "Multi-Tenant Outbox & Queueing Architecture (Synthetic)",
+      "typicalDurationMin": 60,
+      "description": "Design durable event delivery with partitioning and noisy-neighbor isolation.",
+      "focusAreas": ["Distributed Systems", "DBMS"],
+      "kbDomainHints": ["dbms", "software-engineering"],
+      "provenanceType": "THIRD_PARTY_ARTICLE",
+      "sourceUrl": "https://interview-notes.example.edu/acme-cloud-system-design",
+      "sourceTitle": "Engineering Interview Breakdown: Acme Cloud (Synthetic)",
+      "isSynthetic": true
+    }
+  ],
+  "candidateReportedExperience": {
+    "roleNormalized": "backend-distributed-systems-engineer",
+    "roundType": "SYSTEM_DESIGN",
+    "roundName": "Architecture Loop (Synthetic Report)",
+    "outcome": "OFFER",
+    "reportedDifficultyLabel": "Challenging",
+    "reportedInterviewDate": "2026-10-20T00:00:00Z",
+    "publicationDate": "2026-11-02T00:00:00Z",
+    "provenanceType": "CANDIDATE_REPORTED",
+    "sourceUrl": "https://community-reports.example.edu/acme-cloud/backend-exp-101",
+    "sourceTitle": "Candidate Report: Acme Cloud Backend Loop (Synthetic)",
+    "publisher": "community-reports.example.edu",
+    "summary": "Synthetic candidate report covering durable task queues, PostgreSQL index bloat mitigation, and failover drills.",
+    "isSynthetic": true,
+    "reportedQuestions": [
+      {
+        "questionText": "How would you design an idempotent payment webhook dispatcher backed by transactional outbox tables?",
+        "questionCategory": "SYSTEM_DESIGN",
+        "provenanceType": "CANDIDATE_REPORTED",
+        "sourceUrl": "https://community-reports.example.edu/acme-cloud/backend-exp-101",
+        "sourceTitle": "Candidate Report: Acme Cloud Backend Loop (Synthetic)",
+        "publicationDate": "2026-11-02T00:00:00Z",
+        "reportedInterviewDate": "2026-10-20T00:00:00Z",
+        "kbDomainHints": ["dbms", "software-engineering"],
+        "isSynthetic": true
+      },
+      {
+        "questionText": "Suggested practice probe (UNVERIFIED AI): How do MVCC visibility maps affect PostgreSQL vacuum freeze overhead?",
+        "questionCategory": "CONCEPTUAL",
+        "provenanceType": "AI_GENERATED_SUGGESTION",
+        "reliabilityTier": "UNVERIFIED",
+        "kbDomainHints": ["dbms"],
+        "isSynthetic": true
+      }
+    ]
+  }
+}

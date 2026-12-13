@@ -1,0 +1,76 @@
+{
+  "description": "Synthetic/sample educational CSE corpus for Phase 3A verification (non-company-specific).",
+  "topics": [
+    { "domainSlug": "dsa", "slug": "trees-and-graphs", "name": "Trees and Graphs", "sortOrder": 1 },
+    { "domainSlug": "dsa", "slug": "balanced-search-trees", "parentTopicSlug": "trees-and-graphs", "name": "Balanced Search Trees", "sortOrder": 2 },
+    { "domainSlug": "dbms", "slug": "indexing-and-storage", "name": "Indexing and Storage Engines", "sortOrder": 1 },
+    { "domainSlug": "os", "slug": "concurrency-and-memory", "name": "Concurrency and Virtual Memory", "sortOrder": 1 },
+    { "domainSlug": "computer-networks", "slug": "transport-layer", "name": "Transport Layer Protocols", "sortOrder": 1 },
+    { "domainSlug": "oop", "slug": "solid-design", "name": "SOLID Design Principles", "sortOrder": 1 },
+    { "domainSlug": "software-engineering", "slug": "testing-and-ci", "name": "Testing and Delivery", "sortOrder": 1 },
+    { "domainSlug": "computer-architecture", "slug": "memory-hierarchy", "name": "CPU Caches and Pipelining", "sortOrder": 1 },
+    { "domainSlug": "programming-languages", "slug": "memory-management", "name": "Garbage Collection and Type Systems", "sortOrder": 1 }
+  ],
+  "concepts": [
+    {
+      "domainSlug": "dsa",
+      "topicSlug": "trees-and-graphs",
+      "slug": "binary-search-tree",
+      "title": "Binary Search Tree",
+      "summary": "Ordered binary tree supporting O(h) lookup, insertion, and in-order traversal.",
+      "prerequisiteSlugs": []
+    },
+    {
+      "domainSlug": "dbms",
+      "topicSlug": "indexing-and-storage",
+      "slug": "b-plus-tree-index",
+      "title": "B+ Tree Indexing",
+      "summary": "Disk-friendly balanced multi-way search tree storing values in linked leaf pages.",
+      "prerequisiteSlugs": ["binary-search-tree"]
+    }
+  ],
+  "documents": [
+    {
+      "domainSlug": "dbms",
+      "topicSlug": "indexing-and-storage",
+      "conceptSlug": "b-plus-tree-index",
+      "title": "Sample Study Note: B+ Tree Page Structure and Range Scans",
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/dbms/b-plus-tree",
+      "sourceType": "CURATED_SAMPLE",
+      "content": "A B+ tree organizes keys into fixed-size disk pages with high fan-out to minimize random I/O depth. Internal nodes store separator keys and child page pointers, while all record pointers or row data reside in leaf pages linked sequentially. Because leaf nodes form a doubly linked list, range queries scan contiguous leaves after a single root-to-leaf traversal."
+    },
+    {
+      "domainSlug": "dbms",
+      "topicSlug": "indexing-and-storage",
+      "conceptSlug": "b-plus-tree-index",
+      "title": "AI Synthesized Summary: When B+ Trees Outperform Hash Indexes",
+      "contentOrigin": "AI_GENERATED",
+      "sourceName": null,
+      "sourceUrl": null,
+      "sourceType": "AI_SYNTHESIZED",
+      "content": "AI-synthesized note: Hash indexes offer O(1) expected equality lookups, whereas B+ tree indexes maintain key ordering and support prefix matching, ORDER BY avoidance, and bounded range predicates without full table scans."
+    },
+    {
+      "domainSlug": "os",
+      "topicSlug": "concurrency-and-memory",
+      "title": "Sample Study Note: Virtual Memory Page Tables and TLB",
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/os/virtual-memory",
+      "sourceType": "CURATED_SAMPLE",
+      "content": "Virtual memory isolates process address spaces by translating virtual page numbers to physical frames via multi-level page tables. To avoid repeated memory accesses on every instruction fetch, modern CPUs cache recent translations inside a hardware Translation Lookaside Buffer (TLB). On a TLB miss, the hardware page-walker or OS handler resolves the mapping and raises a page fault if the page is not resident."
+    },
+    {
+      "domainSlug": "computer-networks",
+      "topicSlug": "transport-layer",
+      "title": "Sample Study Note: TCP Congestion Control and AIMD",
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/networks/tcp-congestion",
+      "sourceType": "CURATED_SAMPLE",
+      "content": "TCP prevents network collapse using Additive Increase Multiplicative Decrease (AIMD). During slow start, the congestion window grows exponentially per RTT until reaching ssthresh, then transitions to linear congestion avoidance. Packet loss detected via triple duplicate ACKs triggers fast retransmit and halves the window rather than resetting to one segment."
+    }
+  ]
+}

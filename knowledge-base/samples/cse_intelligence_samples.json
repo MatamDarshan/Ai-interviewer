@@ -1,0 +1,372 @@
+{
+  "description": "Synthetic/sample Phase 3B CSE Knowledge Base structured concept content and multi-format interview questions (non-company-specific).",
+  "structuredConcepts": [
+    {
+      "conceptSlug": "b-plus-tree-index",
+      "definition": "A self-balancing M-ary search tree optimized for block storage where internal nodes store routing separator keys and child pointers, while all data record pointers reside in doubly linked leaf pages.",
+      "prerequisitesSummary": "Requires binary-search-tree ordering invariants, logarithmic height analysis, and understanding of block/page I/O versus RAM latency.",
+      "internals": "Each node fits within a fixed OS/DB page (commonly 4 KiB to 16 KiB), yielding high fan-out B (typically 100-500). Internal keys duplicate boundary keys from subtrees. Leaf pages form a doubly linked sequence enabling sequential range scans without re-traversing the tree.",
+      "algorithms": [
+        {
+          "name": "B+ Tree Range Lookup",
+          "timeComplexity": "O(log_B N + K)",
+          "spaceComplexity": "O(log_B N) traversal stack",
+          "steps": [
+            "Binary search routing keys from root down to starting leaf page.",
+            "Locate first key >= lower bound inside the starting leaf page.",
+            "Follow next-leaf pointers sequentially while keys <= upper bound."
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "title": "PostgreSQL Composite Index Range Scan",
+          "language": "sql",
+          "snippetOrTrace": "CREATE INDEX idx_orders_created ON orders (created_at, status);\nEXPLAIN ANALYZE SELECT id FROM orders WHERE created_at >= '2026-01-01' AND created_at < '2026-02-01';",
+          "explanation": "Traverses once to the first leaf >= 2026-01-01 and walks adjacent leaf pages until 2026-02-01."
+        }
+      ],
+      "applications": [
+        "Relational database primary and secondary indexes",
+        "Filesystem directory and extent indexing (ext4 HTree/XFS)"
+      ],
+      "limitations": [
+        "Random unbuffered leaf page splits cause write amplification on non-monotonic keys.",
+        "Secondary index misses incur extra heap fetches unless covered."
+      ],
+      "misconceptions": [
+        {
+          "misconception": "B-trees and B+ trees store row pointers identically in internal nodes.",
+          "correction": "Classical B-trees store payload pointers in internal and leaf nodes; B+ trees keep payload pointers strictly in linked leaves to maximize internal fan-out."
+        }
+      ],
+      "debuggingGuides": [
+        {
+          "symptom": "Index range scan latency spikes despite small result count.",
+          "rootCause": "Low clustering factor or high dead-tuple bloat forcing random heap page reads.",
+          "diagnosticSteps": [
+            "Inspect EXPLAIN (ANALYZE, BUFFERS) shared hit vs read counts.",
+            "Check pg_stats correlation / index bloat ratio."
+          ],
+          "fix": "Use covering index (INCLUDE columns) or REINDEX CONCURRENTLY if heavily bloated."
+        }
+      ],
+      "tradeoffs": [
+        {
+          "dimension": "Write throughput vs. Read range latency",
+          "optionA": "B+ Tree (predictable O(log_B N) reads, in-place page splits on writes)",
+          "optionB": "LSM-Tree (sequential WAL+MemTable writes, compaction and multi-SST read amplification)",
+          "guidance": "Prefer B+ trees for OLTP read-heavy point/range workloads; prefer LSM-trees for write-heavy time-series ingestion."
+        }
+      ],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/dbms/b-plus-tree-structured",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    }
+  ],
+  "questions": [
+    {
+      "domainSlug": "dbms",
+      "topicSlug": "indexing-and-storage",
+      "conceptSlug": "b-plus-tree-index",
+      "questionType": "CONCEPTUAL",
+      "prompt": "Why do relational databases overwhelmingly use B+ trees instead of standard binary search trees or classical B-trees for disk-backed indexes?",
+      "expectedAnswer": {
+        "summary": "High page-aligned fan-out minimizes tree height (disk seeks), and linked leaves optimize range scans.",
+        "keyPoints": [
+          "Page-sized nodes maximize branching factor B, reducing height to log_B(N).",
+          "Omitting row pointers from internal nodes increases fan-out compared to B-trees.",
+          "Linked leaf pages allow O(log_B N + K) range scans sequentially."
+        ]
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 6,
+        "criteria": [
+          {
+            "criterion": "Block I/O & Fan-out Analysis",
+            "weight": 0.5,
+            "requiredSignals": ["mentions page/block size", "explains shallow height log_B N"],
+            "redFlags": ["claims BST and B+ tree have identical cache/disk behavior"]
+          },
+          {
+            "criterion": "Linked Leaf Range Scans",
+            "weight": 0.5,
+            "requiredSignals": ["internal vs leaf separation", "sequential leaf traversal"],
+            "redFlags": []
+          }
+        ]
+      },
+      "evidenceRequirements": [
+        "Explain how node size maps to disk page size.",
+        "Contrast internal node contents between B-tree and B+ tree."
+      ],
+      "adaptiveFollowUps": [
+        {
+          "triggerCondition": "IF_VAGUE",
+          "prompt": "How many levels deep is a B+ tree with fan-out 256 indexing 16 million rows compared to a balanced binary tree?"
+        },
+        {
+          "triggerCondition": "IF_STRONG_PROBE_DEEPER",
+          "prompt": "How do latches and lock coupling (crabbing) prevent concurrency bottlenecks near the root?"
+        }
+      ],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/dbms/q-bplus-conceptual",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    },
+    {
+      "domainSlug": "dsa",
+      "topicSlug": "trees-and-graphs",
+      "conceptSlug": "binary-search-tree",
+      "questionType": "CODING",
+      "prompt": "Write a function isValidBST(root) that returns true iff a binary tree satisfies the strict Binary Search Tree invariant at every node.",
+      "starterCode": "def is_valid_bst(root) -> bool:\n    pass",
+      "language": "python",
+      "expectedAnswer": {
+        "summary": "Perform DFS passing valid (low, high) open bounds down each recursive call.",
+        "keyPoints": [
+          "Track subtree min/max bounds rather than comparing only immediate children.",
+          "Enforce strict inequality low < node.val < high."
+        ],
+        "expectedComplexity": "O(N) time, O(H) auxiliary recursion stack"
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 7,
+        "criteria": [
+          {
+            "criterion": "Subtree Bounds Invariant",
+            "weight": 0.7,
+            "requiredSignals": ["uses low/high bounds or in-order predecessor", "avoids local parent-only check bug"],
+            "redFlags": ["only checks left.val < node.val < right.val"]
+          },
+          {
+            "criterion": "Complexity & Edge Cases",
+            "weight": 0.3,
+            "requiredSignals": ["handles empty tree / duplicate values", "states O(N) time"],
+            "redFlags": []
+          }
+        ]
+      },
+      "evidenceRequirements": ["Must handle deep violation where right subtree has value smaller than ancestor."],
+      "adaptiveFollowUps": [
+        {
+          "triggerCondition": "IF_MISCONCEPTION_DETECTED",
+          "prompt": "Trace your code on root=10, right=15, right.left=6—what should happen?"
+        }
+      ],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/dsa/q-valid-bst",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    },
+    {
+      "domainSlug": "os",
+      "topicSlug": "concurrency-and-memory",
+      "questionType": "DEBUGGING",
+      "prompt": "A multithreaded LRU cache locks bucketA then bucketB during key migration in thread 1, while thread 2 compacts buckets by acquiring bucketB then bucketA. Under load, CPU drops to 0% and requests hang. Diagnose and fix.",
+      "expectedAnswer": {
+        "summary": "Classic AB-BA lock-ordering deadlock; fix by imposing deterministic total lock order (e.g., sorted bucket IDs) or scoped trylock/backoff.",
+        "keyPoints": [
+          "Identify Coffman mutual exclusion, hold-and-wait, no preemption, circular wait.",
+          "Enforce ascending lock acquisition order by bucket index."
+        ]
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 6,
+        "criteria": [
+          {
+            "criterion": "Deadlock Root Cause",
+            "weight": 0.5,
+            "requiredSignals": ["circular wait / inconsistent lock order"],
+            "redFlags": ["misdiagnoses as memory leak or race only"]
+          },
+          {
+            "criterion": "Deterministic Fix",
+            "weight": 0.5,
+            "requiredSignals": ["canonical lock ordering", "mentions avoiding ABA / same-bucket self-deadlock"],
+            "redFlags": []
+          }
+        ]
+      },
+      "evidenceRequirements": ["Identify lock inversion and explain how canonical ordering breaks circular wait."],
+      "adaptiveFollowUps": [
+        {
+          "triggerCondition": "IF_MISSING_EDGE_CASE",
+          "prompt": "What happens if source and destination resolve to the same bucket index?"
+        }
+      ],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/os/q-ab-ba-deadlock",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    },
+    {
+      "domainSlug": "programming-languages",
+      "topicSlug": "memory-management",
+      "questionType": "OUTPUT_BASED",
+      "prompt": "What does the following Python snippet print, and why?\n\nfuncs = [lambda: i for i in range(3)]\nprint([f() for f in funcs])",
+      "starterCode": "funcs = [lambda: i for i in range(3)]\nprint([f() for f in funcs])",
+      "language": "python",
+      "expectedOutput": "[2, 2, 2]",
+      "expectedAnswer": {
+        "summary": "Prints [2, 2, 2] due to Python closure late binding of loop variable i.",
+        "keyPoints": [
+          "Closures capture variable binding, not loop-iteration value.",
+          "Default argument binding lambda i=i: i fixes it."
+        ]
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 6,
+        "criteria": [
+          {
+            "criterion": "Exact Output & Late Binding",
+            "weight": 1.0,
+            "requiredSignals": ["outputs [2, 2, 2]", "explains lexical cell / late binding"],
+            "redFlags": ["claims output is [0, 1, 2]"]
+          }
+        ]
+      },
+      "evidenceRequirements": ["State exact printed list and reason i evaluates to 2 at call time."],
+      "adaptiveFollowUps": [
+        {
+          "triggerCondition": "IF_VAGUE",
+          "prompt": "How would you rewrite the comprehension so it returns [0, 1, 2]?"
+        }
+      ],
+      "contentOrigin": "AI_GENERATED",
+      "sourceType": "AI_SYNTHESIZED"
+    },
+    {
+      "domainSlug": "computer-networks",
+      "topicSlug": "transport-layer",
+      "questionType": "SCENARIO",
+      "prompt": "Users behind mobile NAT gateways report dropped gRPC streams after 90 seconds of idle pause, whereas LAN clients stay connected indefinitely. Diagnose the layer and propose a concrete mitigation.",
+      "expectedAnswer": {
+        "summary": "Stateful NAT/firewall idle connection timeout expires mapping; mitigate with transport/HTTP2 PING keepalives below NAT timeout.",
+        "keyPoints": [
+          "Carrier-grade NAT evicts idle TCP/UDP state entries (often 30-120s).",
+          "Configure HTTP/2 PING keepalive interval + client reconnect backoff."
+        ]
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 6,
+        "criteria": [
+          {
+            "criterion": "NAT State Eviction",
+            "weight": 0.6,
+            "requiredSignals": ["stateful NAT table timeout", "RST or silent packet drop"],
+            "redFlags": []
+          },
+          {
+            "criterion": "Mitigation Design",
+            "weight": 0.4,
+            "requiredSignals": ["keepalive frames", "battery/chatter tradeoff awareness"],
+            "redFlags": []
+          }
+        ]
+      },
+      "evidenceRequirements": ["Connect stateful middlebox timers to idle disconnect and compare keepalive options."],
+      "adaptiveFollowUps": [],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/networks/q-nat-idle-timeout",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    },
+    {
+      "domainSlug": "software-engineering",
+      "topicSlug": "testing-and-ci",
+      "questionType": "ARCHITECTURE",
+      "prompt": "Design an idempotent webhook ingestion pipeline that receives bursts of 20k events/sec, enforces per-tenant ordering, and guarantees at-least-once downstream processing without losing events on worker crashes.",
+      "expectedAnswer": {
+        "summary": "Verify HMAC -> append WAL/Kafka partitioned by tenantId -> consumer deduplicates via idempotency key store -> transactional outbox or commit-after-side-effect.",
+        "keyPoints": [
+          "Decouple fast HTTP ack (after durable broker enqueue) from async consumers.",
+          "Partition by tenant_id for ordering.",
+          "Unique idempotency key constraint + DLQ with exponential backoff."
+        ]
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 6,
+        "criteria": [
+          {
+            "criterion": "Durability & Backpressure",
+            "weight": 0.5,
+            "requiredSignals": ["durable queue/log before 202 ack", "partition key = tenantId"],
+            "redFlags": ["processes synchronously in HTTP handler before queuing"]
+          },
+          {
+            "criterion": "Idempotency & Crash Recovery",
+            "weight": 0.5,
+            "requiredSignals": ["dedupe key storage", "offset commit only after durable processing"],
+            "redFlags": []
+          }
+        ]
+      },
+      "evidenceRequirements": ["Address ordering, idempotency, crash recovery, and burst buffering."],
+      "adaptiveFollowUps": [
+        {
+          "triggerCondition": "IF_STRONG_PROBE_DEEPER",
+          "prompt": "How do you avoid hot-partition starvation if one tenant sends 80% of events?"
+        }
+      ],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/se/q-webhook-architecture",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    },
+    {
+      "domainSlug": "dbms",
+      "topicSlug": "indexing-and-storage",
+      "conceptSlug": "b-plus-tree-index",
+      "questionType": "COMPARISON",
+      "prompt": "Compare B+ tree storage engines against Log-Structured Merge (LSM) tree storage engines across write amplification, read amplification, space amplification, and crash recovery.",
+      "expectedAnswer": {
+        "summary": "B+ trees give low read amplification via in-place sorted pages; LSM-trees convert random writes into sequential WAL+compaction runs at the expense of read/space amplification during compaction.",
+        "keyPoints": [
+          "RUM conjecture tradeoffs (Read, Update, Memory/Space).",
+          "LSM uses Bloom filters + fence pointers to speed point reads.",
+          "B+ trees use WAL + checkpoint/dirty-page flush; LSM replays WAL into MemTable."
+        ]
+      },
+      "evaluationRubric": {
+        "maxScore": 10,
+        "passingScore": 6,
+        "criteria": [
+          {
+            "criterion": "RUM Amplification Comparison",
+            "weight": 0.7,
+            "requiredSignals": ["write amp", "read amp", "compaction overhead"],
+            "redFlags": []
+          },
+          {
+            "criterion": "Bloom Filters & Workload Fit",
+            "weight": 0.3,
+            "requiredSignals": ["mentions Bloom filters or range-scan differences"],
+            "redFlags": []
+          }
+        ]
+      },
+      "evidenceRequirements": ["Explicitly contrast read, write, and space behaviors with concrete mechanisms."],
+      "adaptiveFollowUps": [],
+      "contentOrigin": "SOURCE_BACKED",
+      "sourceName": "Synthetic CSE Sample Corpus v1",
+      "sourceUrl": "https://example.edu/cse-samples/dbms/q-btree-vs-lsm",
+      "sourceType": "CURATED_SAMPLE",
+      "verifiedAt": "2026-12-13T00:00:00Z"
+    }
+  ]
+}

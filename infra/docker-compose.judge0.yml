@@ -1,0 +1,91 @@
+name: interviewer-judge0-smoke
+
+x-judge0-env: &judge0_env
+  REDIS_HOST: judge0-redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${JUDGE0_REDIS_PASSWORD:?JUDGE0_REDIS_PASSWORD is required}
+  POSTGRES_HOST: judge0-db
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: judge0
+  POSTGRES_USER: judge0
+  POSTGRES_PASSWORD: ${JUDGE0_POSTGRES_PASSWORD:?JUDGE0_POSTGRES_PASSWORD is required}
+  ENABLE_WAIT_RESULT: "true"
+  MAX_CPU_TIME_LIMIT: "5"
+  MAX_WALL_TIME_LIMIT: "10"
+  MAX_MEMORY_LIMIT: "262144"
+  MAX_PROCESSES_AND_OR_THREADS: "32"
+  ENABLE_NETWORK: "false"
+
+services:
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    container_name: interviewer-judge0-server
+    ports:
+      - "${JUDGE0_PORT:-2358}:2358"
+    privileged: true
+    environment:
+      <<: *judge0_env
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - judge0_net
+
+  judge0-worker:
+    image: judge0/judge0:1.13.1
+    container_name: interviewer-judge0-worker
+    command: ["./scripts/workers"]
+    privileged: true
+    environment:
+      <<: *judge0_env
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - judge0_net
+
+  judge0-db:
+    image: postgres:16.2-alpine
+    container_name: interviewer-judge0-db
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_POSTGRES_PASSWORD:?JUDGE0_POSTGRES_PASSWORD is required}
+    volumes:
+      - judge0_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - judge0_net
+
+  judge0-redis:
+    image: redis:7.2-alpine
+    container_name: interviewer-judge0-redis
+    command: ["redis-server", "--appendonly", "no", "--requirepass", "${JUDGE0_REDIS_PASSWORD}"]
+    environment:
+      REDISCLI_AUTH: ${JUDGE0_REDIS_PASSWORD:?JUDGE0_REDIS_PASSWORD is required}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - judge0_net
+
+volumes:
+  judge0_db_data:
+
+networks:
+  judge0_net:
+    driver: bridge

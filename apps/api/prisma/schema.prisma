@@ -1,0 +1,982 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CANDIDATE
+  REVIEWER
+  ADMIN
+}
+
+enum ConsentType {
+  MICROPHONE_STREAMING
+  TRANSCRIPT_RETENTION
+  DATA_PROCESSING
+}
+
+enum ScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+  FAILED
+}
+
+enum ParseStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum SessionStatus {
+  CREATED
+  READY
+  ACTIVE
+  IN_PROGRESS
+  PAUSED
+  INTERRUPTED
+  COMPLETED
+  INCOMPLETE
+  ABORTED
+  CANCELLED
+  FAILED
+}
+
+enum AnswerSubmissionStatus {
+  RECORDED
+  EVALUATED
+  EVALUATION_DEGRADED
+}
+
+enum TurnPromptKind {
+  PRIMARY_QUESTION
+  FOLLOW_UP
+  CLARIFICATION
+  HINT
+}
+
+enum CodingSandboxHookStatus {
+  NOT_APPLICABLE
+  PENDING_SANDBOX_PHASE6
+  SKIPPED_TEXT_ONLY
+}
+
+enum ClaimType {
+  EDUCATION
+  SKILL
+  LANGUAGE
+  EXPERIENCE
+  PROJECT
+  TECHNOLOGY
+  CERTIFICATION
+  ACHIEVEMENT
+  CONCEPT
+}
+
+enum ClaimSourceType {
+  EXPLICITLY_STATED
+  AI_INFERRED
+}
+
+enum VerificationPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ContentOrigin {
+  SOURCE_BACKED
+  AI_GENERATED
+}
+
+enum KbSourceType {
+  OFFICIAL_SPEC
+  CURATED_TEXTBOOK
+  ACADEMIC_NOTES
+  CURATED_SAMPLE
+  AI_SYNTHESIZED
+}
+
+enum ConceptRelationType {
+  PREREQUISITE
+  RELATED
+  SPECIALIZATION
+}
+
+enum KbQuestionType {
+  CONCEPTUAL
+  CODING
+  DEBUGGING
+  OUTPUT_BASED
+  SCENARIO
+  ARCHITECTURE
+  COMPARISON
+}
+
+enum CompanyIntelligenceOrigin {
+  OFFICIAL_COMPANY_INFO
+  CANDIDATE_REPORTED
+  THIRD_PARTY_ARTICLE
+  AI_GENERATED_SUGGESTION
+}
+
+enum CompanyReliabilityTier {
+  HIGH
+  MEDIUM
+  LOW
+  UNVERIFIED
+}
+
+enum CompanyRoundType {
+  PHONE_SCREEN
+  CODING
+  SYSTEM_DESIGN
+  DEBUGGING
+  BEHAVIORAL
+  HIRING_MANAGER
+  ONSITE_PANEL
+  TAKE_HOME
+  OTHER
+}
+
+enum CompanyExperienceOutcome {
+  OFFER
+  REJECTED
+  WITHDREW
+  PENDING
+  UNKNOWN
+}
+
+enum CompanyQuestionCategory {
+  CONCEPTUAL
+  CODING
+  DEBUGGING
+  SYSTEM_DESIGN
+  BEHAVIORAL
+  SCENARIO
+  OTHER
+}
+
+enum InterviewQuestionFormat {
+  CONCEPTUAL
+  CODING
+  DEBUGGING
+  OUTPUT_BASED
+  SCENARIO
+  ARCHITECTURE
+  COMPARISON
+  PROJECT_BASED
+}
+
+enum QuestionSourceClassification {
+  REPORTED_COMPANY_QUESTION
+  ADAPTED_COMPANY_QUESTION
+  RESUME_PROJECT_QUESTION
+  STANDARD_ROLE_FALLBACK
+  AI_GENERATED_SUGGESTION
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(CANDIDATE)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  candidateProfile CandidateProfile?
+  refreshTokens    RefreshToken[]
+  auditLogs        AuditLog[]
+  updatedConfigs   SystemConfig[]
+
+  @@map("users")
+}
+
+model CandidateProfile {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @map("user_id") @db.Uuid
+  fullName        String    @map("full_name")
+  yearsExperience Float?    @map("years_experience")
+  targetRoles     Json      @default("[]") @map("target_roles")
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumes           Resume[]
+  consents          CandidateConsent[]
+  interviewSessions InterviewSession[]
+
+  @@index([deletedAt])
+  @@map("candidates")
+}
+
+model CandidateConsent {
+  id          String      @id @default(uuid()) @db.Uuid
+  candidateId String      @map("candidate_id") @db.Uuid
+  sessionId   String?     @map("session_id") @db.Uuid
+  consentType ConsentType @map("consent_type")
+  granted     Boolean
+  ipHash      String?     @map("ip_hash")
+  grantedAt   DateTime    @default(now()) @map("granted_at") @db.Timestamptz(6)
+
+  candidate CandidateProfile  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  session   InterviewSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([candidateId, consentType])
+  @@map("candidate_consents")
+}
+
+model Resume {
+  id                 String      @id @default(uuid()) @db.Uuid
+  candidateId        String      @map("candidate_id") @db.Uuid
+  originalFilename   String      @map("original_filename")
+  storageKey         String      @map("storage_key")
+  sha256             String      @db.VarChar(64)
+  mimeType           String      @map("mime_type")
+  fileSizeBytes      Int         @map("file_size_bytes")
+  scanStatus         ScanStatus  @default(PENDING) @map("scan_status")
+  parseStatus        ParseStatus @default(PENDING) @map("parse_status")
+  isActive           Boolean     @default(true) @map("is_active")
+  replacedByResumeId String?     @map("replaced_by_resume_id") @db.Uuid
+  quarantineKey      String?     @map("quarantine_key")
+  quarantineReason   String?     @map("quarantine_reason")
+  extractedText      String?     @map("extracted_text") @db.Text
+  extractedProfile   Json?       @map("extracted_profile")
+  injectionFlags     Json        @default("[]") @map("injection_flags")
+  parseError         String?     @map("parse_error")
+  parsedAt           DateTime?   @map("parsed_at") @db.Timestamptz(6)
+  deletedAt          DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  expiresAt          DateTime    @map("expires_at") @db.Timestamptz(6)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  candidate         CandidateProfile   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  replacedBy        Resume?            @relation("ResumeReplacement", fields: [replacedByResumeId], references: [id], onDelete: SetNull)
+  replaces          Resume[]           @relation("ResumeReplacement")
+  analysis          ResumeAnalysis?
+  claims            ResumeClaim[]
+  interviewSessions InterviewSession[]
+  questionSets      CompanyQuestionSet[]
+
+  @@index([candidateId, createdAt(sort: Desc)])
+  @@index([candidateId, isActive, deletedAt])
+  @@index([expiresAt])
+  @@map("resumes")
+}
+
+model ResumeAnalysis {
+  id               String   @id @default(uuid()) @db.Uuid
+  resumeId         String   @unique @map("resume_id") @db.Uuid
+  summary          String   @db.Text
+  explicitData     Json     @map("explicit_data")
+  inferredInsights Json     @map("inferred_insights")
+  providerUsed     String   @map("provider_used")
+  modelUsed        String   @map("model_used")
+  promptVersion    String   @map("prompt_version")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@map("resume_analyses")
+}
+
+model ResumeClaim {
+  id                   String               @id @default(uuid()) @db.Uuid
+  resumeId             String               @map("resume_id") @db.Uuid
+  claimType            ClaimType            @map("claim_type")
+  sourceType           ClaimSourceType      @map("source_type")
+  statement            String               @db.Text
+  evidenceExcerpt      String               @map("evidence_excerpt") @db.Text
+  evidenceVerified     Boolean              @default(false) @map("evidence_verified")
+  confidenceScore      Float                @map("confidence_score")
+  technicalConcepts    Json                 @default("[]") @map("technical_concepts")
+  verificationPriority VerificationPriority @default(MEDIUM) @map("verification_priority")
+  probingAngles        Json                 @default("[]") @map("probing_angles")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId, sourceType, verificationPriority])
+  @@map("resume_claims")
+}
+
+model Company {
+  id                 String   @id @default(uuid()) @db.Uuid
+  slug               String   @unique
+  name               String
+  officialDomain     String?  @map("official_domain")
+  engineeringBlogUrl String?  @map("engineering_blog_url")
+  isSynthetic        Boolean  @default(false) @map("is_synthetic")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  jobRoles          JobRole[]
+  jobDescriptions   CompanyJobDescription[]
+  interviewRounds   CompanyInterviewRound[]
+  sources           CompanySourceDocument[]
+  experiences       CompanyInterviewExperience[]
+  reportedQuestions CompanyReportedQuestion[]
+  interviewSessions InterviewSession[]
+  questionSets      CompanyQuestionSet[]
+
+  @@map("companies")
+}
+
+model JobRole {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String?  @map("company_id") @db.Uuid
+  title          String
+  normalizedRole String   @map("normalized_role")
+  department     String?
+  description    String?  @db.Text
+  expectations   Json     @default("{}")
+  isSynthetic    Boolean  @default(false) @map("is_synthetic")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company?                     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  jobDescriptions   CompanyJobDescription[]
+  interviewRounds   CompanyInterviewRound[]
+  sources           CompanySourceDocument[]
+  experiences       CompanyInterviewExperience[]
+  reportedQuestions CompanyReportedQuestion[]
+  interviewSessions InterviewSession[]
+  questionSets      CompanyQuestionSet[]
+
+  @@unique([companyId, normalizedRole])
+  @@index([normalizedRole])
+  @@map("job_roles")
+}
+
+model CompanySourceDocument {
+  id               String                    @id @default(uuid()) @db.Uuid
+  companyId        String                    @map("company_id") @db.Uuid
+  jobRoleId        String?                   @map("job_role_id") @db.Uuid
+  provenanceType   CompanyIntelligenceOrigin @map("provenance_type")
+  sourceUrl        String?                   @map("source_url")
+  canonicalUrl     String?                   @map("canonical_url")
+  urlHash          String?                   @map("url_hash") @db.VarChar(64)
+  sourceTitle      String?                   @map("source_title")
+  publisher        String?
+  searchProvider   String                    @default("MANUAL_CURATED") @map("search_provider")
+  publicationDate  DateTime?                 @map("publication_date") @db.Timestamptz(6)
+  retrievedAt      DateTime                  @default(now()) @map("retrieved_at") @db.Timestamptz(6)
+  reliabilityTier  CompanyReliabilityTier    @default(UNVERIFIED) @map("reliability_tier")
+  confidenceScore  Float                     @default(0.5) @map("confidence_score")
+  rawSnippet       String                    @map("raw_snippet") @db.Text
+  sanitizedContent String                    @map("sanitized_content") @db.Text
+  injectionFlags   Json                      @default("[]") @map("injection_flags")
+  contentHash      String                    @map("content_hash") @db.VarChar(64)
+  isSynthetic      Boolean                   @default(false) @map("is_synthetic")
+  metadata         Json                      @default("{}")
+  ingestedByUserId String?                   @map("ingested_by_user_id") @db.Uuid
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole           JobRole?                     @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  jobDescriptions   CompanyJobDescription[]
+  interviewRounds   CompanyInterviewRound[]
+  experiences       CompanyInterviewExperience[]
+  reportedQuestions CompanyReportedQuestion[]
+
+  @@unique([companyId, contentHash])
+  @@unique([companyId, urlHash])
+  @@index([companyId, provenanceType, reliabilityTier])
+  @@map("company_sources")
+}
+
+model CompanyJobDescription {
+  id               String                    @id @default(uuid()) @db.Uuid
+  companyId        String                    @map("company_id") @db.Uuid
+  jobRoleId        String                    @map("job_role_id") @db.Uuid
+  sourceId         String?                   @map("source_id") @db.Uuid
+  title            String
+  rawContent       String                    @map("raw_content") @db.Text
+  sanitizedContent String                    @map("sanitized_content") @db.Text
+  expectations     Json                      @default("{}")
+  provenanceType   CompanyIntelligenceOrigin @map("provenance_type")
+  sourceUrl        String?                   @map("source_url")
+  sourceTitle      String?                   @map("source_title")
+  publicationDate  DateTime?                 @map("publication_date") @db.Timestamptz(6)
+  retrievedAt      DateTime                  @default(now()) @map("retrieved_at") @db.Timestamptz(6)
+  reliabilityTier  CompanyReliabilityTier    @default(MEDIUM) @map("reliability_tier")
+  confidenceScore  Float                     @default(0.75) @map("confidence_score")
+  injectionFlags   Json                      @default("[]") @map("injection_flags")
+  contentHash      String                    @map("content_hash") @db.VarChar(64)
+  isSynthetic      Boolean                   @default(false) @map("is_synthetic")
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole JobRole                @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+  source  CompanySourceDocument? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@unique([jobRoleId, contentHash])
+  @@index([companyId, provenanceType])
+  @@map("company_job_descriptions")
+}
+
+model CompanyInterviewRound {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  companyId          String                    @map("company_id") @db.Uuid
+  jobRoleId          String?                   @map("job_role_id") @db.Uuid
+  sourceId           String?                   @map("source_id") @db.Uuid
+  roundOrder         Int                       @map("round_order")
+  roundType          CompanyRoundType          @map("round_type")
+  title              String
+  typicalDurationMin Int?                      @map("typical_duration_min")
+  description        String                    @db.Text
+  focusAreas         Json                      @default("[]") @map("focus_areas")
+  kbDomainHints      Json                      @default("[]") @map("kb_domain_hints")
+  provenanceType     CompanyIntelligenceOrigin @map("provenance_type")
+  sourceUrl          String?                   @map("source_url")
+  sourceTitle        String?                   @map("source_title")
+  publicationDate    DateTime?                 @map("publication_date") @db.Timestamptz(6)
+  retrievedAt        DateTime                  @default(now()) @map("retrieved_at") @db.Timestamptz(6)
+  reliabilityTier    CompanyReliabilityTier    @default(MEDIUM) @map("reliability_tier")
+  isSynthetic        Boolean                   @default(false) @map("is_synthetic")
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole           JobRole?                     @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  source            CompanySourceDocument?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  reportedQuestions CompanyReportedQuestion[]
+
+  @@unique([companyId, jobRoleId, roundOrder, title])
+  @@index([companyId, roundType])
+  @@map("company_interview_rounds")
+}
+
+model CompanyInterviewExperience {
+  id                      String                    @id @default(uuid()) @db.Uuid
+  companyId               String                    @map("company_id") @db.Uuid
+  jobRoleId               String?                   @map("job_role_id") @db.Uuid
+  sourceId                String?                   @map("source_id") @db.Uuid
+  roundType               CompanyRoundType          @map("round_type")
+  roundName               String?                   @map("round_name")
+  outcome                 CompanyExperienceOutcome  @default(UNKNOWN)
+  reportedDifficultyLabel String?                   @map("reported_difficulty_label")
+  reportedInterviewDate   DateTime?                 @map("reported_interview_date") @db.Timestamptz(6)
+  publicationDate         DateTime?                 @map("publication_date") @db.Timestamptz(6)
+  retrievedAt             DateTime                  @default(now()) @map("retrieved_at") @db.Timestamptz(6)
+  provenanceType          CompanyIntelligenceOrigin @map("provenance_type")
+  sourceUrl               String?                   @map("source_url")
+  sourceTitle             String?                   @map("source_title")
+  publisher               String?
+  reliabilityTier         CompanyReliabilityTier    @default(LOW) @map("reliability_tier")
+  confidenceScore         Float                     @default(0.55) @map("confidence_score")
+  rawSummary              String                    @map("raw_summary") @db.Text
+  sanitizedSummary        String                    @map("sanitized_summary") @db.Text
+  injectionFlags          Json                      @default("[]") @map("injection_flags")
+  contentHash             String                    @map("content_hash") @db.VarChar(64)
+  isSynthetic             Boolean                   @default(false) @map("is_synthetic")
+  createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole           JobRole?                  @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  source            CompanySourceDocument?    @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  reportedQuestions CompanyReportedQuestion[]
+
+  @@unique([companyId, contentHash])
+  @@index([companyId, roundType, provenanceType])
+  @@map("company_interview_experiences")
+}
+
+model CompanyReportedQuestion {
+  id                    String                    @id @default(uuid()) @db.Uuid
+  companyId             String                    @map("company_id") @db.Uuid
+  jobRoleId             String?                   @map("job_role_id") @db.Uuid
+  roundId               String?                   @map("round_id") @db.Uuid
+  experienceId          String?                   @map("experience_id") @db.Uuid
+  sourceId              String?                   @map("source_id") @db.Uuid
+  questionText          String                    @map("question_text") @db.Text
+  sanitizedQuestionText String                    @map("sanitized_question_text") @db.Text
+  questionCategory      CompanyQuestionCategory   @default(OTHER) @map("question_category")
+  provenanceType        CompanyIntelligenceOrigin @map("provenance_type")
+  sourceUrl             String?                   @map("source_url")
+  sourceTitle           String?                   @map("source_title")
+  publicationDate       DateTime?                 @map("publication_date") @db.Timestamptz(6)
+  reportedInterviewDate DateTime?                 @map("reported_interview_date") @db.Timestamptz(6)
+  retrievedAt           DateTime                  @default(now()) @map("retrieved_at") @db.Timestamptz(6)
+  reliabilityTier       CompanyReliabilityTier    @default(LOW) @map("reliability_tier")
+  confidenceScore       Float                     @default(0.55) @map("confidence_score")
+  injectionFlags        Json                      @default("[]") @map("injection_flags")
+  kbDomainHints         Json                      @default("[]") @map("kb_domain_hints")
+  contentHash           String                    @map("content_hash") @db.VarChar(64)
+  isSynthetic           Boolean                   @default(false) @map("is_synthetic")
+  createdAt             DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company    Company                     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole    JobRole?                    @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  round      CompanyInterviewRound?      @relation(fields: [roundId], references: [id], onDelete: SetNull)
+  experience CompanyInterviewExperience? @relation(fields: [experienceId], references: [id], onDelete: SetNull)
+  source     CompanySourceDocument?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, provenanceType, contentHash])
+  @@index([companyId, questionCategory, provenanceType])
+  @@map("company_reported_questions")
+}
+
+model CompanyQuestionSet {
+  id                   String            @id @default(uuid()) @db.Uuid
+  companyId            String            @map("company_id") @db.Uuid
+  jobRoleId            String?           @map("job_role_id") @db.Uuid
+  resumeId             String            @map("resume_id") @db.Uuid
+  createdByUserId      String            @map("created_by_user_id") @db.Uuid
+  roundType            CompanyRoundType? @map("round_type")
+  targetDurationSec    Int               @map("target_duration_sec")
+  targetQuestionCount  Int               @map("target_question_count")
+  mandatoryTopics      Json              @default("[]") @map("mandatory_topics")
+  coveredTopics        Json              @default("[]") @map("covered_topics")
+  usedFallbackStrategy Boolean           @default(false) @map("used_fallback_strategy")
+  fallbackReason       String?           @map("fallback_reason")
+  evidenceSummary      Json              @default("{}") @map("evidence_summary")
+  planMetadata         Json              @default("{}") @map("plan_metadata")
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole           JobRole?                 @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  resume            Resume                   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  items             CompanyQuestionSetItem[]
+  interviewSessions InterviewSession[]
+
+  @@index([createdByUserId, createdAt(sort: Desc)])
+  @@index([companyId, jobRoleId])
+  @@map("company_question_sets")
+}
+
+model CompanyQuestionSetItem {
+  id                        String                       @id @default(uuid()) @db.Uuid
+  questionSetId             String                       @map("question_set_id") @db.Uuid
+  orderIndex                Int                          @map("order_index")
+  questionCategory          InterviewQuestionFormat      @map("question_category")
+  sourceClassification      QuestionSourceClassification @map("source_classification")
+  prompt                    String                       @db.Text
+  starterCode               String?                      @map("starter_code") @db.Text
+  language                  String?
+  expectedOutput            String?                      @map("expected_output") @db.Text
+  expectedAnswer            Json                         @map("expected_answer")
+  evaluationRubric          Json                         @map("evaluation_rubric")
+  evidenceRequirements      Json                         @default("[]") @map("evidence_requirements")
+  adaptiveFollowUps         Json                         @default("[]") @map("adaptive_follow_ups")
+  topicTags                 Json                         @default("[]") @map("topic_tags")
+  estimatedDurationSec      Int                          @default(360) @map("estimated_duration_sec")
+  contentHash               String                       @map("content_hash") @db.VarChar(64)
+  sourceUrl                 String?                      @map("source_url")
+  sourceTitle               String?                      @map("source_title")
+  sourceName                String?                      @map("source_name")
+  publicationDate           DateTime?                    @map("publication_date") @db.Timestamptz(6)
+  reportedInterviewDate     DateTime?                    @map("reported_interview_date") @db.Timestamptz(6)
+  reliabilityTier           CompanyReliabilityTier       @default(LOW) @map("reliability_tier")
+  confidenceScore           Float                        @default(0.55) @map("confidence_score")
+  isFallback                Boolean                      @default(false) @map("is_fallback")
+  companyReportedQuestionId String?                      @map("company_reported_question_id") @db.Uuid
+  kbQuestionId              String?                      @map("kb_question_id") @db.Uuid
+  resumeClaimId             String?                      @map("resume_claim_id") @db.Uuid
+  resumeEvidenceExcerpt     String?                      @map("resume_evidence_excerpt") @db.Text
+  createdAt                 DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  questionSet CompanyQuestionSet @relation(fields: [questionSetId], references: [id], onDelete: Cascade)
+  turns       InterviewTurn[]
+
+  @@unique([questionSetId, contentHash])
+  @@index([questionSetId, orderIndex])
+  @@map("company_question_set_items")
+}
+
+model InterviewSession {
+  id                      String         @id @default(uuid()) @db.Uuid
+  candidateId             String         @map("candidate_id") @db.Uuid
+  resumeId                String         @map("resume_id") @db.Uuid
+  companyId               String?        @map("company_id") @db.Uuid
+  jobRoleId               String         @map("job_role_id") @db.Uuid
+  questionSetId           String?        @map("question_set_id") @db.Uuid
+  status                  SessionStatus  @default(CREATED)
+  customJobDescription    String?        @map("custom_job_description") @db.Text
+  estimatedDurationSec    Int            @default(3600) @map("estimated_duration_sec")
+  elapsedActiveSec        Int            @default(0) @map("elapsed_active_sec")
+  extensionSec            Int            @default(0) @map("extension_sec")
+  targetQuestionCount     Int            @default(6) @map("target_question_count")
+  maxFollowUpsPerQuestion Int            @default(2) @map("max_follow_ups_per_question")
+  mandatoryTopics         Json           @default("[]") @map("mandatory_topics")
+  coveredTopics           Json           @default("[]") @map("covered_topics")
+  currentQuestionItemId   String?        @map("current_question_item_id") @db.Uuid
+  currentPromptKind       TurnPromptKind @default(PRIMARY_QUESTION) @map("current_prompt_kind")
+  currentPromptText       String?        @map("current_prompt_text") @db.Text
+  currentTurnIndex        Int            @default(0) @map("current_turn_index")
+  planSnapshot            Json           @default("{}") @map("plan_snapshot")
+  startedAt               DateTime?      @map("started_at") @db.Timestamptz(6)
+  pausedAt                DateTime?      @map("paused_at") @db.Timestamptz(6)
+  lastResumedAt           DateTime?      @map("last_resumed_at") @db.Timestamptz(6)
+  lastActivityAt          DateTime?      @map("last_activity_at") @db.Timestamptz(6)
+  endedAt                 DateTime?      @map("ended_at") @db.Timestamptz(6)
+  incompletionReason      String?        @map("incompletion_reason")
+  retentionExpiresAt      DateTime?      @map("retention_expires_at") @db.Timestamptz(6)
+  version                 Int            @default(0)
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  candidate   CandidateProfile      @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  resume      Resume                @relation(fields: [resumeId], references: [id], onDelete: Restrict)
+  company     Company?              @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  jobRole     JobRole               @relation(fields: [jobRoleId], references: [id], onDelete: Restrict)
+  questionSet CompanyQuestionSet?   @relation(fields: [questionSetId], references: [id], onDelete: SetNull)
+  consents    CandidateConsent[]
+  turns       InterviewTurn[]
+  events      InterviewStateEvent[]
+  report      InterviewReport?
+
+  @@index([candidateId, createdAt(sort: Desc)])
+  @@index([status])
+  @@index([retentionExpiresAt])
+  @@map("interview_sessions")
+}
+
+model InterviewTurn {
+  id                   String                       @id @default(uuid()) @db.Uuid
+  sessionId            String                       @map("session_id") @db.Uuid
+  turnIndex            Int                          @map("turn_index")
+  questionItemId       String?                      @map("question_item_id") @db.Uuid
+  parentTurnId         String?                      @map("parent_turn_id") @db.Uuid
+  promptKind           TurnPromptKind               @default(PRIMARY_QUESTION) @map("prompt_kind")
+  questionCategory     InterviewQuestionFormat      @map("question_category")
+  sourceClassification QuestionSourceClassification @map("source_classification")
+  promptDisplayed      String                       @map("prompt_displayed") @db.Text
+  topicTags            Json                         @default("[]") @map("topic_tags")
+  idempotencyKey       String?                      @map("idempotency_key") @db.VarChar(120)
+  candidateAnswerText  String?                      @map("candidate_answer_text") @db.Text
+  submittedCodeSnippet String?                      @map("submitted_code_snippet") @db.Text
+  codeLanguage         String?                      @map("code_language")
+  codeSandboxStatus    CodingSandboxHookStatus      @default(NOT_APPLICABLE) @map("code_sandbox_status")
+  answerStatus         AnswerSubmissionStatus       @default(RECORDED) @map("answer_status")
+  score                Float?
+  maxScore             Float                        @default(10) @map("max_score")
+  rubricBreakdown      Json                         @default("[]") @map("rubric_breakdown")
+  observedEvidence     Json                         @default("[]") @map("observed_evidence")
+  missingSignals       Json                         @default("[]") @map("missing_signals")
+  aiFeedback           String?                      @map("ai_feedback") @db.Text
+  evaluationConfidence Float?                       @map("evaluation_confidence")
+  evaluationProvider   String?                      @map("evaluation_provider")
+  evaluationError      String?                      @map("evaluation_error")
+  answeredAt           DateTime?                    @map("answered_at") @db.Timestamptz(6)
+  createdAt            DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session      InterviewSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionItem CompanyQuestionSetItem? @relation(fields: [questionItemId], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, turnIndex])
+  @@unique([sessionId, idempotencyKey])
+  @@index([sessionId, promptKind])
+  @@map("interview_turns")
+}
+
+model InterviewStateEvent {
+  id               String         @id @default(uuid()) @db.Uuid
+  sessionId        String         @map("session_id") @db.Uuid
+  fromStatus       SessionStatus? @map("from_status")
+  toStatus         SessionStatus  @map("to_status")
+  triggerAction    String         @map("trigger_action")
+  reason           String?
+  elapsedActiveSec Int            @default(0) @map("elapsed_active_sec")
+  extensionSec     Int            @default(0) @map("extension_sec")
+  actorUserId      String?        @map("actor_user_id") @db.Uuid
+  metadata         Json           @default("{}")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("interview_state_events")
+}
+
+model InterviewReport {
+  id                        String   @id @default(uuid()) @db.Uuid
+  sessionId                 String   @unique @map("session_id") @db.Uuid
+  completionStatus          String   @map("completion_status")
+  summary                   String   @db.Text
+  overallScore              Float    @map("overall_score")
+  maxPossibleScore          Float    @map("max_possible_score")
+  topicCoverage             Json     @map("topic_coverage")
+  observedStrengths         Json     @default("[]") @map("observed_strengths")
+  aiFeedbackInsights        Json     @default("[]") @map("ai_feedback_insights")
+  improvementAreas          Json     @default("[]") @map("improvement_areas")
+  technicalSkillsAssessment Json     @default("[]") @map("technical_skills_assessment")
+  companyRoleGaps           Json     @default("[]") @map("company_role_gaps")
+  recommendedLearningTopics Json     @default("[]") @map("recommended_learning_topics")
+  questionAssessments       Json     @default("[]") @map("question_assessments")
+  provenanceNote            String   @map("provenance_note") @db.Text
+  providerUsed              String   @map("provider_used")
+  generatedAt               DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("interview_reports")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  familyId          String    @map("family_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedByTokenId String?   @map("replaced_by_token_id") @db.Uuid
+  userAgent         String?   @map("user_agent")
+  ipHash            String?   @map("ip_hash") @db.VarChar(64)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id            BigInt    @id @default(autoincrement())
+  actorUserId   String?   @map("actor_user_id") @db.Uuid
+  actorRole     UserRole? @map("actor_role")
+  action        String
+  resourceType  String    @map("resource_type")
+  resourceId    String?   @map("resource_id")
+  ipHash        String?   @map("ip_hash") @db.VarChar(64)
+  correlationId String?   @map("correlation_id")
+  metadata      Json      @default("{}")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}
+
+model SystemConfig {
+  key             String   @id
+  value           Json
+  description     String?
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("system_configs")
+}
+
+model KbDomain {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  name        String
+  description String?
+  isCore      Boolean  @default(false) @map("is_core")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  topics    KbTopic[]
+  concepts  KbConcept[]
+  documents KbDocument[]
+  chunks    KbChunk[]
+  questions KbQuestion[]
+
+  @@map("kb_domains")
+}
+
+model KbTopic {
+  id            String   @id @default(uuid()) @db.Uuid
+  domainId      String   @map("domain_id") @db.Uuid
+  parentTopicId String?  @map("parent_topic_id") @db.Uuid
+  slug          String   @unique
+  name          String
+  description   String?
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  domain      KbDomain     @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  parentTopic KbTopic?     @relation("TopicHierarchy", fields: [parentTopicId], references: [id], onDelete: SetNull)
+  subTopics   KbTopic[]    @relation("TopicHierarchy")
+  concepts    KbConcept[]
+  documents   KbDocument[]
+  chunks      KbChunk[]
+  questions   KbQuestion[]
+
+  @@index([domainId, parentTopicId, sortOrder])
+  @@map("kb_topics")
+}
+
+model KbConcept {
+  id               String    @id @default(uuid()) @db.Uuid
+  domainId         String    @map("domain_id") @db.Uuid
+  topicId          String?   @map("topic_id") @db.Uuid
+  slug             String    @unique
+  title            String
+  summary          String    @db.Text
+  metadata         Json      @default("{}")
+  version          Int       @default(1)
+  contentHash      String    @map("content_hash") @db.VarChar(64)
+  verifiedAt       DateTime? @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId String?   @map("verified_by_user_id") @db.Uuid
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  domain        KbDomain           @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  topic         KbTopic?           @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  documents     KbDocument[]
+  chunks        KbChunk[]
+  structured    KbConceptContent[]
+  questions     KbQuestion[]
+  prerequisites KbConceptEdge[]    @relation("ConceptPrerequisites")
+  dependents    KbConceptEdge[]    @relation("ConceptDependents")
+
+  @@index([domainId, topicId, isActive])
+  @@map("kb_concepts")
+}
+
+model KbConceptEdge {
+  sourceConceptId String              @map("source_concept_id") @db.Uuid
+  targetConceptId String              @map("target_concept_id") @db.Uuid
+  relationType    ConceptRelationType @map("relation_type")
+
+  sourceConcept KbConcept @relation("ConceptPrerequisites", fields: [sourceConceptId], references: [id], onDelete: Cascade)
+  targetConcept KbConcept @relation("ConceptDependents", fields: [targetConceptId], references: [id], onDelete: Cascade)
+
+  @@id([sourceConceptId, targetConceptId, relationType])
+  @@map("kb_concept_edges")
+}
+
+model KbDocument {
+  id               String        @id @default(uuid()) @db.Uuid
+  domainId         String        @map("domain_id") @db.Uuid
+  topicId          String?       @map("topic_id") @db.Uuid
+  conceptId        String?       @map("concept_id") @db.Uuid
+  title            String
+  contentOrigin    ContentOrigin @map("content_origin")
+  sourceName       String?       @map("source_name")
+  sourceUrl        String?       @map("source_url")
+  sourceType       KbSourceType  @map("source_type")
+  rawContent       String        @map("raw_content") @db.Text
+  contentHash      String        @unique @map("content_hash") @db.VarChar(64)
+  version          Int           @default(1)
+  verifiedAt       DateTime?     @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId String?       @map("verified_by_user_id") @db.Uuid
+  metadata         Json          @default("{}")
+  chunkCount       Int           @default(0) @map("chunk_count")
+  indexedAt        DateTime?     @map("indexed_at") @db.Timestamptz(6)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  domain  KbDomain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  topic   KbTopic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  concept KbConcept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+  chunks  KbChunk[]
+
+  @@index([domainId, contentOrigin])
+  @@index([conceptId])
+  @@map("kb_documents")
+}
+
+model KbChunk {
+  id            String        @id @default(uuid()) @db.Uuid
+  documentId    String        @map("document_id") @db.Uuid
+  domainId      String        @map("domain_id") @db.Uuid
+  topicId       String?       @map("topic_id") @db.Uuid
+  conceptId     String?       @map("concept_id") @db.Uuid
+  chunkIndex    Int           @map("chunk_index")
+  content       String        @db.Text
+  contentOrigin ContentOrigin @map("content_origin")
+  chunkHash     String        @map("chunk_hash") @db.VarChar(64)
+  tokenEstimate Int           @map("token_estimate")
+  qdrantPointId String        @unique @map("qdrant_point_id") @db.Uuid
+  metadata      Json          @default("{}")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  document KbDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  domain   KbDomain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  topic    KbTopic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  concept  KbConcept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@unique([documentId, chunkIndex])
+  @@index([domainId, contentOrigin])
+  @@index([chunkHash])
+  @@map("kb_chunks")
+}
+
+model KbConceptContent {
+  id                   String        @id @default(uuid()) @db.Uuid
+  conceptId            String        @map("concept_id") @db.Uuid
+  contentOrigin        ContentOrigin @map("content_origin")
+  definition           String        @db.Text
+  prerequisitesSummary String?       @map("prerequisites_summary") @db.Text
+  internals            String        @db.Text
+  algorithms           Json          @default("[]")
+  examples             Json          @default("[]")
+  applications         Json          @default("[]")
+  limitations          Json          @default("[]")
+  misconceptions       Json          @default("[]")
+  debuggingGuides      Json          @default("[]") @map("debugging_guides")
+  tradeoffs            Json          @default("[]")
+  sourceName           String?       @map("source_name")
+  sourceUrl            String?       @map("source_url")
+  sourceType           KbSourceType  @map("source_type")
+  version              Int           @default(1)
+  verifiedAt           DateTime?     @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId     String?       @map("verified_by_user_id") @db.Uuid
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  concept KbConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([conceptId, contentOrigin])
+  @@map("kb_concept_contents")
+}
+
+model KbQuestion {
+  id                   String         @id @default(uuid()) @db.Uuid
+  domainId             String         @map("domain_id") @db.Uuid
+  topicId              String?        @map("topic_id") @db.Uuid
+  conceptId            String?        @map("concept_id") @db.Uuid
+  questionType         KbQuestionType @map("question_type")
+  prompt               String         @db.Text
+  starterCode          String?        @map("starter_code") @db.Text
+  language             String?
+  expectedOutput       String?        @map("expected_output") @db.Text
+  expectedAnswer       Json           @map("expected_answer")
+  evaluationRubric     Json           @map("evaluation_rubric")
+  evidenceRequirements Json           @default("[]") @map("evidence_requirements")
+  adaptiveFollowUps    Json           @default("[]") @map("adaptive_follow_ups")
+  contentOrigin        ContentOrigin  @map("content_origin")
+  sourceName           String?        @map("source_name")
+  sourceUrl            String?        @map("source_url")
+  sourceType           KbSourceType   @map("source_type")
+  contentHash          String         @unique @map("content_hash") @db.VarChar(64)
+  version              Int            @default(1)
+  verifiedAt           DateTime?      @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId     String?        @map("verified_by_user_id") @db.Uuid
+  isActive             Boolean        @default(true) @map("is_active")
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  domain  KbDomain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  topic   KbTopic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  concept KbConcept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@index([domainId, questionType, contentOrigin, isActive])
+  @@index([conceptId, questionType])
+  @@map("kb_questions")
+}

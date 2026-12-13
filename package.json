@@ -1,0 +1,25 @@
+{
+  "name": "ai-autonomous-interviewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-Powered Autonomous Technical Interviewer monorepo",
+  "workspaces": [
+    "packages/*",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@interviewer/shared-contracts && npm run build --workspace=@interviewer/api && npm run build --workspace=@interviewer/web",
+    "typecheck": "npm run typecheck --workspace=@interviewer/shared-contracts && npm run typecheck --workspace=@interviewer/api && npm run typecheck --workspace=@interviewer/web",
+    "test": "npm run test --workspace=@interviewer/shared-contracts && npm run test --workspace=@interviewer/api",
+    "db:generate": "npm run db:generate --workspace=@interviewer/api",
+    "db:migrate": "npm run db:migrate --workspace=@interviewer/api",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@interviewer/api",
+    "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "infra:ps": "docker compose --env-file .env -f infra/docker-compose.yml ps"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

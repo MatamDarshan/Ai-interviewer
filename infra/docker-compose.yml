@@ -1,0 +1,167 @@
+name: ai-autonomous-interviewer
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: interviewer-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-interviewer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-autonomous_interviewer}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-interviewer} -d ${POSTGRES_DB:-autonomous_interviewer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - interviewer_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: interviewer-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - interviewer_net
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.2
+    container_name: interviewer-qdrant
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - interviewer_net
+
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: interviewer-clamav
+    restart: unless-stopped
+    ports:
+      - "${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    networks:
+      - interviewer_net
+
+  ai-service:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: apps/ai-service/Dockerfile
+    container_name: interviewer-ai-service
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AI_SERVICE_PORT: 8100
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_RESUME_MODEL: ${GEMINI_RESUME_MODEL:-gemini-4-hydrogen}
+      INTERNAL_SERVICE_HMAC_SECRET: ${INTERNAL_SERVICE_HMAC_SECRET:?INTERNAL_SERVICE_HMAC_SECRET is required}
+      LLM_PRIMARY_PROVIDER: ${LLM_PRIMARY_PROVIDER:-gemini}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-384}
+      KB_QDRANT_COLLECTION: ${KB_QDRANT_COLLECTION:-cse_kb_v1_minilm_384}
+      KB_RERANKER_MODE: ${KB_RERANKER_MODE:-lexical}
+      KB_RERANKER_MODEL: ${KB_RERANKER_MODEL:-Xenova/ms-marco-MiniLM-L-6-v2}
+      COMPANY_SEARCH_PROVIDER: ${COMPANY_SEARCH_PROVIDER:-none}
+      COMPANY_SEARCH_API_KEY: ${COMPANY_SEARCH_API_KEY:-}
+    ports:
+      - "${AI_SERVICE_PORT:-8100}:8100"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    networks:
+      - interviewer_net
+
+  api:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: interviewer-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      API_PORT: 4000
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-interviewer}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-autonomous_interviewer}?schema=public
+      REDIS_URL: redis://redis:6379
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      AI_SERVICE_URL: http://ai-service:8100
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
+      FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?FILE_ENCRYPTION_KEY is required}
+      STORAGE_LOCAL_DIR: /app/storage
+      INTERNAL_SERVICE_HMAC_SECRET: ${INTERNAL_SERVICE_HMAC_SECRET:?INTERNAL_SERVICE_HMAC_SECRET is required}
+      RAW_AUDIO_RETENTION: ${RAW_AUDIO_RETENTION:-false}
+      RESUME_RETENTION_DAYS: ${RESUME_RETENTION_DAYS:-30}
+      TRANSCRIPT_RETENTION_DAYS: ${TRANSCRIPT_RETENTION_DAYS:-90}
+      REPORT_RETENTION_DAYS: ${REPORT_RETENTION_DAYS:-90}
+    ports:
+      - "${API_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    networks:
+      - interviewer_net
+
+  web:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:4000}
+    container_name: interviewer-web
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - interviewer_net
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  clamav_data:
+
+networks:
+  interviewer_net:
+    driver: bridge
