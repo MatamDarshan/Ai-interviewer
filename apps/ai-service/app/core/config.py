@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     gemini_resume_model: str = Field(
         default="gemini-4-hydrogen", alias="GEMINI_RESUME_MODEL"
     )
+    llm_request_timeout_seconds: float = Field(
+        default=60.0, gt=0, alias="LLM_REQUEST_TIMEOUT_SECONDS"
+    )
+    llm_max_retries: int = Field(default=2, ge=0, le=5, alias="LLM_MAX_RETRIES")
     embedding_model: str = Field(
         default="sentence-transformers/all-MiniLM-L6-v2", alias="EMBEDDING_MODEL"
     )

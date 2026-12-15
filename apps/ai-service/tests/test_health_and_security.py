@@ -15,13 +15,15 @@ from app.main import create_app
 from app.schemas.contracts import DependencyHealth
 
 
-def _sign(method: str, path: str, body: str, ts: int | None = None) -> dict[str, str]:
+def _sign(method: str, path: str, body: str, ts: int | None = None, nonce: str | None = None) -> dict[str, str]:
     timestamp = str(ts if ts is not None else int(time.time()))
+    nonce_value = nonce or str(uuid4())
     secret = os.environ["INTERNAL_SERVICE_HMAC_SECRET"]
-    canonical = f"{timestamp}.{method.upper()}.{path}.{body}"
+    canonical = f"{timestamp}.{nonce_value}.{method.upper()}.{path}.{body}"
     sig = hmac.new(secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
     return {
         "x-internal-timestamp": timestamp,
+        "x-internal-nonce": nonce_value,
         "x-internal-signature": sig,
         "content-type": "application/json",
     }
@@ -62,3 +64,17 @@ def test_internal_echo_requires_valid_hmac():
     assert ok.status_code == 200
     assert ok.json()["authenticated"] is True
     assert ok.json()["echo"] == "hello-ai"
+
+
+def test_internal_echo_rejects_replayed_and_missing_nonce():
+    client = TestClient(create_app())
+    payload = {"requestId": str(uuid4()), "message": "replay-check"}
+    body = json.dumps(payload)
+    headers = _sign("POST", "/internal/v1/echo", body)
+    assert client.post("/internal/v1/echo", content=body, headers=headers).status_code == 200
+    replay = client.post("/internal/v1/echo", content=body, headers=headers)
+    assert replay.status_code == 401
+    assert "replay" in replay.json()["detail"].lower()
+
+    unsigned = client.post("/internal/v1/echo", content=body)
+    assert unsigned.status_code == 401

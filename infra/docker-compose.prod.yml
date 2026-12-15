@@ -1,0 +1,197 @@
+# Production / local production-parity staging overlay.
+#
+# Usage (local staging with Caddy's internal CA):
+#   PUBLIC_HOST=localhost HTTPS_PORT=8443 \
+#   PUBLIC_BASE_URL=https://localhost:8443 \
+#   docker compose --env-file .env \
+#     -f infra/docker-compose.yml \
+#     -f infra/docker-compose.coding.yml \
+#     -f infra/docker-compose.prod.yml \
+#     --profile full up -d --build
+#
+# Usage (public host with automatic ACME TLS):
+#   CADDYFILE=Caddyfile.production PUBLIC_HOST=interview.example.com \
+#   PUBLIC_BASE_URL=https://interview.example.com ACME_EMAIL=ops@example.com \
+#   docker compose ... --profile full up -d --build
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    # Internal-only in production. Use `docker compose exec postgres pg_dump`
+    # or the backup script for access.
+    ports: !reset []
+    mem_limit: 1g
+    cpus: 2
+    logging: *default-logging
+
+  redis:
+    ports: !reset []
+    mem_limit: 512m
+    cpus: 1
+    logging: *default-logging
+
+  qdrant:
+    ports: !reset []
+    mem_limit: 1g
+    cpus: 2
+    logging: *default-logging
+
+  clamav:
+    ports: !reset []
+    mem_limit: 2g
+    cpus: 2
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3310'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  ai-service:
+    image: ${AI_IMAGE:-ai-autonomous-interviewer-ai:prod}
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LLM_REQUEST_TIMEOUT_SECONDS: ${LLM_REQUEST_TIMEOUT_SECONDS:-60}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+    mem_limit: 1536m
+    cpus: 2
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  migrate:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: ${API_IMAGE:-ai-autonomous-interviewer-api:prod}
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-interviewer}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-autonomous_interviewer}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["node", "/app/node_modules/prisma/build/index.js", "migrate", "deploy"]
+    networks:
+      - interviewer_net
+    mem_limit: 512m
+    cpus: 1
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: ${API_IMAGE:-ai-autonomous-interviewer-api:prod}
+    ports: !reset []
+    environment:
+      NODE_ENV: production
+      CORS_ORIGIN: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL to the public HTTPS origin}
+      AUTH_TOKEN_RETENTION_DAYS: ${AUTH_TOKEN_RETENTION_DAYS:-30}
+    volumes:
+      - api_storage:/app/storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    cpus: 1
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+
+  web:
+    image: ${WEB_IMAGE:-ai-autonomous-interviewer-web:prod}
+    ports: !reset []
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL to the public HTTPS origin}
+    mem_limit: 128m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  code-runner:
+    ports: !reset []
+    mem_limit: 256m
+    cpus: 1
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTP_PORT:-80}:80"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST (for example localhost or interview.example.com)}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./caddy/${CADDYFILE:-Caddyfile.staging}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks:
+      - interviewer_net
+    mem_limit: 128m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  api_storage:
+  caddy_data:
+  caddy_config:

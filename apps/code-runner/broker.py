@@ -121,6 +121,11 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(5)
 
+    def do_GET(self):
+        if self.path == "/health":
+            return self.respond(200, {"status": "ok"})
+        return self.respond(404, {"error": "Not found"})
+
     def do_POST(self):
         if self.path != "/evaluate":
             return self.respond(404, {"error": "Not found"})

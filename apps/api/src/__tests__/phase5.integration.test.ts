@@ -336,9 +336,12 @@ describe("Phase 5 live end-to-end interview lifecycle, deterministic engine, res
       currentTurnIndex: number;
       extensionSec: number;
       uncoveredMandatoryTopics: string[];
+      turns: Array<{ turnIndex: number; questionCategory: string }>;
     };
     let stepCounter = 2;
     while (current.status === "IN_PROGRESS" && stepCounter <= 8) {
+      const activeTurn = current.turns.find((turn) => turn.turnIndex === current.currentTurnIndex);
+      const isCodingTurn = activeTurn?.questionCategory === "CODING";
       const nextAns = await request(app)
         .post(`/api/v1/interviews/sessions/${sessionId}/answers`)
         .set("authorization", `Bearer ${candAToken}`)
@@ -346,8 +349,10 @@ describe("Phase 5 live end-to-end interview lifecycle, deterministic engine, res
           idempotencyKey: `ans-${stepCounter}-${runId}`,
           answerText:
             "In my transactional outbox project I used SELECT FOR UPDATE SKIP LOCKED concurrency, idempotency key deduplication, exponential backoff, and dead letter queues to preserve invariants and bound WAL latency.",
-          codeSnippet: "SELECT * FROM outbox FOR UPDATE SKIP LOCKED LIMIT 50;",
-          codeLanguage: "sql",
+          codeSnippet: isCodingTurn
+            ? "values = list(map(int, input().split()))\nprint(max(values[1:]))\n"
+            : "SELECT * FROM outbox FOR UPDATE SKIP LOCKED LIMIT 50;",
+          codeLanguage: isCodingTurn ? "python" : "sql",
           clientElapsedSec: 400 + stepCounter * 30
         });
       expect(nextAns.status).toBe(200);

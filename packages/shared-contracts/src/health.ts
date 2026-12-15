@@ -32,7 +32,9 @@ export const ApiHealthResponseSchema = z.object({
     postgres: DependencyHealthSchema,
     redis: DependencyHealthSchema,
     qdrant: DependencyHealthSchema,
-    aiService: DependencyHealthSchema
+    aiService: DependencyHealthSchema,
+    codeRunner: DependencyHealthSchema.optional(),
+    clamav: DependencyHealthSchema.optional()
   })
 });
 export type ApiHealthResponse = z.infer<typeof ApiHealthResponseSchema>;

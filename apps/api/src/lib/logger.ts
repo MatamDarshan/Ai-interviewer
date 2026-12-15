@@ -13,10 +13,19 @@ export function createLogger() {
     redact: {
       paths: [
         "req.headers.authorization",
+        "req.headers.cookie",
         "req.headers['x-internal-signature']",
+        "req.headers['x-internal-nonce']",
+        "res.headers['set-cookie']",
         "*.password",
         "*.passwordHash",
-        "*.token"
+        "*.passwordConfirmation",
+        "*.token",
+        "*.accessToken",
+        "*.refreshToken",
+        "*.apiKey",
+        "*.secret",
+        "*.authorization"
       ],
       censor: "[REDACTED]"
     },

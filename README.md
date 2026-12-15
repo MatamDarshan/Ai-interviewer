@@ -1,195 +1,112 @@
-# AI-Powered Autonomous Technical Interviewer (Phase 1A Foundation)
+# AI-Powered Autonomous Technical Interviewer
 
-A modular, contract-driven monorepo designed for reproducible two-developer collaboration across separate machines using GitHub and Docker Compose.
+A contract-driven monorepo implementing resume analysis, company-grounded knowledge retrieval, deterministic question planning, adaptive technical interviews, opt-in coding execution, opt-in voice interviews, and production operations.
 
-- **`apps/web`** — React + Vite + TypeScript + Tailwind CSS frontend
-- **`apps/api`** — Node.js + Express + TypeScript + Socket.IO + Prisma main backend
-- **`apps/ai-service`** — Python + FastAPI + Pydantic v2 AI service
-- **`packages/shared-contracts`** — Shared Zod schemas, enums, and internal service contracts
-- **`infra/`** — Reproducible Docker Compose stack (`postgres`, `redis`, `qdrant`, optional `full` app profile, and isolated Judge0 smoke-test compose)
+- `apps/web` — React + Vite + TypeScript + Tailwind UI
+- `apps/api` — Node + Express + TypeScript + Socket.IO + Prisma REST API
+- `apps/ai-service` — Python + FastAPI structured LLM bridge (Gemini or deterministic mock)
+- `packages/shared-contracts` — Zod schemas shared by Node and Python
+- `infra/` — Docker Compose base stack, coding runner, Caddy production overlay, legacy Judge0 harness
+- `scripts/` — backup, restore, and rollback helpers
+- `.github/workflows/ci.yml` — typecheck/build/unit, pytest, live integration, and Playwright/axe jobs
 
-> Phases 1–5 implement infrastructure, authentication, resume analysis, hybrid knowledge-base retrieval, company intelligence, question generation, and the **autonomous text interview engine**. Phase 6 adds opt-in coding execution and deterministic grading. Phase 7 adds opt-in voice interviews on supported browsers.
+## Phase status
 
----
+Phases 1–7 are preserved: infrastructure/auth, resume analysis, KB foundation and hybrid retrieval, company intelligence, autonomous text interviews, coding sandbox, and voice interviews. Phase 8 adds production readiness: log redaction, replay-safe HMAC, production env validation, health/readiness/metrics, retention purge, a deterministic offline LLM mode, browser/a11y tests, CI, TLS reverse proxy, resource limits, and backup/restore/rollback tooling.
 
-## Prerequisites (Any Developer Machine)
-
-- **Git**
-- **Docker** + **Docker Compose** (`docker compose`)
-- **Node.js** `>=20.0.0` + `npm`
-- **Python** `>=3.10` + `pip` / `venv`
-
-No pre-installed local databases or host-specific tools are required—all backing services run via Docker Compose.
-
----
-
-## Fresh-Clone Setup (Run Independently on Any Machine)
-
-### 1. Clone and Configure Environment
+## Quick start (local development)
 
 ```bash
-git clone <your-github-repo-url>
-cd ai-autonomous-interviewer
-```
-
-Copy `.env.example` to `.env` (never commit `.env`):
-
-```powershell
-# PowerShell (Windows)
-Copy-Item .env.example .env
-```
-
-```bash
-# macOS / Linux
 cp .env.example .env
-```
-
-Update placeholder secrets in `.env` (`POSTGRES_PASSWORD`, `INTERNAL_SERVICE_HMAC_SECRET`, `JWT_*`) for local development if desired.
-
-### 2. Start Backing Infrastructure (PostgreSQL, Redis, Qdrant)
-
-```bash
-docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
-```
-
-*(Optional: run the entire stack—including `api`, `ai-service`, and `web`—inside Docker containers via `docker compose --env-file .env -f infra/docker-compose.yml --profile full up -d --build`.)*
-
-### 3. Install Dependencies & Apply Database Migrations
-
-#### Node / TypeScript Workspaces
-```bash
-npm install
+chmod 600 .env
+# Replace placeholders; provide GEMINI_API_KEY for real AI analysis.
+npm ci
 npm run build --workspace=@interviewer/shared-contracts
 npm run db:generate
 npm run db:migrate:deploy --workspace=@interviewer/api
-```
 
-#### Python AI Service
-
-Windows (PowerShell):
-```powershell
-cd apps/ai-service
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-```
-
-macOS / Linux:
-```bash
 cd apps/ai-service
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+.venv/bin/pip install -e ".[dev]"
+cd ../..
+
+docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
 ```
 
----
-
-## Running Services Locally (Fast Hot-Reload Mode)
-
-Ensure Docker backing services are running, then start each service in a separate terminal from the repo root:
-
-1. **Python AI Service (`http://127.0.0.1:8100`)**
-   ```powershell
-   # Windows
-   cd apps/ai-service
-   .\.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8100 --reload
-   ```
-   ```bash
-   # macOS / Linux
-   cd apps/ai-service
-   ./.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8100 --reload
-   ```
-
-2. **Node.js Main Backend (`http://127.0.0.1:4000`)**
-   ```bash
-   npm run dev --workspace=@interviewer/api
-   ```
-
-3. **React/Vite Frontend (`http://localhost:5173`)**
-   ```bash
-   npm run dev --workspace=@interviewer/web
-   ```
-
----
-
-## Start & Stop Commands Reference
-
-| Action | Command |
-| :--- | :--- |
-| Start core infra (PG, Redis, Qdrant) | `docker compose --env-file .env -f infra/docker-compose.yml up -d --wait` |
-| Start full containerized stack | `docker compose --env-file .env -f infra/docker-compose.yml --profile full up -d --build` |
-| Check running containers | `docker compose --env-file .env -f infra/docker-compose.yml ps` |
-| Stop containers (keep DB volumes) | `docker compose --env-file .env -f infra/docker-compose.yml --profile full down` |
-| Stop & wipe local DB volumes | `docker compose --env-file .env -f infra/docker-compose.yml --profile full down -v` |
-
----
-
-## Testing & Verification
+Run services in three terminals:
 
 ```bash
-# Typecheck, build, and run unit tests
+# AI service: http://127.0.0.1:8100
+cd apps/ai-service && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8100
+
+# API: http://127.0.0.1:4000
+npm run dev --workspace=@interviewer/api
+
+# Web: http://localhost:5173
+npm run dev --workspace=@interviewer/web
+```
+
+Optional demo data (non-production only):
+
+```bash
+npm run demo:seed
+```
+
+Credentials: `admin@demo.local` / `AdminDemo!2345`, `candidate@demo.local` / `CandidateDemo!2345`; company `demo-acme-cloud` / `backend-engineer`.
+
+## AI provider modes
+
+- `LLM_PRIMARY_PROVIDER=gemini` with `GEMINI_API_KEY` — real structured generation via `gemini-4-hydrogen`.
+- `LLM_PRIMARY_PROVIDER=mock` — deterministic offline outputs labelled `provider=mock`, `model=deterministic-mock-v1`. Intended for demos, browser tests, and CI; disabled when `APP_ENV=production`.
+
+Never interpret mock results as a real Gemini assessment. The application fails closed when Gemini is configured but missing credentials or repeatedly unavailable.
+
+## Verification
+
+See `docs/operations/staging-verification.md` for the full matrix. Summary of the completed local verification:
+
+| Check | Result |
+| :-- | :-- |
+| Node typecheck + build | pass |
+| Node unit tests | 39 passed (shared 6, API 28, web 5) |
+| Python pytest | 34 passed |
+| Prisma migrations | applied / in sync |
+| Live integration with code runner | 12 passed / 0 skipped |
+| Playwright + axe browser tests (local) | 5 passed |
+| Playwright + axe against production-parity staging | 5 passed |
+| Code-runner sandbox smoke | all assertions pass |
+| Production Compose config + Caddy TLS configs | valid |
+
+Run them yourself:
+
+```bash
 npm run typecheck
 npm run build
 npm test
-
-# Seed core 8 CSE Knowledge Base domains
-npm run kb:seed --workspace=@interviewer/api
-
-# Run live integration tests (requires Docker Postgres, Redis, ClamAV, Qdrant, and Python ai-service)
-npm run test:integration --workspace=@interviewer/api
+(cd apps/ai-service && .venv/bin/pytest -q)
+TEST_CODE_RUNNER_URL=http://127.0.0.1:8200 npm run test:integration --workspace=@interviewer/api
+npm run test:e2e --workspace=@interviewer/web
 ```
 
-### Bootstrap First Admin User (Optional, Local/Dev)
+CI runs the same categories in `.github/workflows/ci.yml`.
 
-Set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` in `.env`, then run:
+## Deployment and operations
 
-```bash
-npm run admin:bootstrap --workspace=@interviewer/api
-```
+- `docs/operations/production-deployment.md` — local staging and public production Compose commands, Caddy TLS, secrets, health checks, release/rollback.
+- `docs/operations/backup-restore.md` — PostgreSQL and encrypted-storage backup/restore, optional Qdrant snapshot.
+- `docs/operations/staging-verification.md` — commands and expected counts.
+- `docs/security.md` — auth/RBAC, redaction, HMAC replay protection, sandbox, browser security.
+- `docs/retention.md` — retention windows, scheduled purge, admin endpoint.
+- `docs/phase8-readiness.md` — final audit and limitations.
+- `docs/api/phase*.md` — REST references for phases 2–7.
 
-See [docs/api/phase2a.md](docs/api/phase2a.md), [docs/api/phase2b.md](docs/api/phase2b.md), [docs/api/phase3a.md](docs/api/phase3a.md), [docs/api/phase3b.md](docs/api/phase3b.md), [docs/api/phase4a.md](docs/api/phase4a.md), [docs/api/phase4b.md](docs/api/phase4b.md), and [docs/api/phase5.md](docs/api/phase5.md) for REST API references.
+## Important constraints
 
-```powershell
-# Python AI service tests (Windows)
-cd apps/ai-service
-.\.venv\Scripts\pytest.exe -v
-```
+- Never commit `.env`, keys, tokens, or backup archives.
+- Wildcard CORS and placeholder secrets are rejected in production.
+- Qdrant requires `nofile=65536:65536`; low limits caused 502s during repeated indexing.
+- The code-runner broker uses the Docker socket; isolate it in production.
 
-```bash
-# Python AI service tests (macOS / Linux)
-cd apps/ai-service
-./.venv/bin/pytest -v
-```
+## Historical Judge0 harness
 
----
-
-## Two-Developer Collaboration & Database Synchronization
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete GitHub workflow, including:
-- Feature branch & pull request rules
-- Contract-first updates across `packages/shared-contracts`, `apps/web`, `apps/api`, and `apps/ai-service`
-- Creating, applying, and synchronizing Prisma migrations (`db:migrate` vs `db:migrate:deploy`) without conflicts
-
----
-
-## Phase 6 Coding Interviews
-
-See the [coding runner setup and verification guide](docs/api/phase6.md) for Docker Compose setup, supported languages, and the interview submission and report fields.
-
-## Phase 7 Voice Interviews
-
-See the [voice interview guide](docs/api/phase7.md) for microphone and transcript consent, browser requirements, and how voice answers advance the interview.
-
-## Historical Judge0 Cgroup Compatibility Smoke Test
-
-Start the isolated Judge0 stack:
-```bash
-docker compose --env-file .env -f infra/docker-compose.judge0.yml up -d
-```
-
-Stop and clean up Judge0:
-```bash
-docker compose --env-file .env -f infra/docker-compose.judge0.yml down -v
-```
-
-> `judge0/judge0:1.13.1` failed execution on the project's cgroup v2 Docker Desktop host with `Failed to create control group /sys/fs/cgroup/memory/box-0/`. Phase 6 uses the dedicated coding runner described above.
+`infra/docker-compose.judge0.yml` is a legacy cgroup compatibility experiment only. It is not used by the active application; Phase 6 uses the dedicated `apps/code-runner` sandbox. If you run the legacy harness, supply `JUDGE0_*` variables yourself; they are intentionally absent from `.env.example`.

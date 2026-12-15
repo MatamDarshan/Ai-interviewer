@@ -3,8 +3,11 @@ name: ai-autonomous-interviewer
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: interviewer-postgres
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-interviewer}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -23,8 +26,11 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: interviewer-redis
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
@@ -40,8 +46,11 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.13.2
-    container_name: interviewer-qdrant
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     ports:
       - "${QDRANT_HTTP_PORT:-6333}:6333"
       - "${QDRANT_GRPC_PORT:-6334}:6334"
@@ -57,7 +66,6 @@ services:
 
   clamav:
     image: clamav/clamav:1.4
-    container_name: interviewer-clamav
     restart: unless-stopped
     ports:
       - "${CLAMAV_PORT:-3310}:3310"
@@ -71,7 +79,6 @@ services:
     build:
       context: ..
       dockerfile: apps/ai-service/Dockerfile
-    container_name: interviewer-ai-service
     restart: unless-stopped
     environment:
       APP_ENV: ${APP_ENV:-development}
@@ -103,7 +110,6 @@ services:
     build:
       context: ..
       dockerfile: apps/api/Dockerfile
-    container_name: interviewer-api
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-development}
@@ -148,7 +154,6 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:4000}
-    container_name: interviewer-web
     restart: unless-stopped
     ports:
       - "5173:80"

@@ -15,6 +15,8 @@
     "db:generate": "npm run db:generate --workspace=@interviewer/api",
     "db:migrate": "npm run db:migrate --workspace=@interviewer/api",
     "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@interviewer/api",
+    "demo:seed": "npm run demo:seed --workspace=@interviewer/api",
+    "test:e2e": "npm run test:e2e --workspace=@interviewer/web",
     "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
     "infra:ps": "docker compose --env-file .env -f infra/docker-compose.yml ps"

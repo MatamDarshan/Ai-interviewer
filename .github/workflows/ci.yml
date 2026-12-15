@@ -1,0 +1,281 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_ENV: test
+  APP_ENV: test
+  LOG_LEVEL: info
+  POSTGRES_USER: interviewer
+  POSTGRES_PASSWORD: interviewer_ci_password
+  POSTGRES_DB: autonomous_interviewer
+  DATABASE_URL: postgresql://interviewer:interviewer_ci_password@127.0.0.1:5432/autonomous_interviewer?schema=public
+  REDIS_URL: redis://127.0.0.1:6379
+  QDRANT_URL: http://127.0.0.1:6333
+  AI_SERVICE_URL: http://127.0.0.1:8100
+  CORS_ORIGIN: http://127.0.0.1:4173,http://localhost:4173
+  INTERNAL_SERVICE_HMAC_SECRET: ci_internal_hmac_secret_at_least_16_chars
+  JWT_ACCESS_SECRET: ci_jwt_access_secret_at_least_16_chars
+  JWT_REFRESH_SECRET: ci_jwt_refresh_secret_at_least_16_chars
+  FILE_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  CLAMAV_ENABLED: "false"
+  CODE_RUNNER_URL: ""
+  CODE_RUNNER_TOKEN: ci_code_runner_token_0123456789abcdef
+  LLM_PRIMARY_PROVIDER: mock
+  GEMINI_API_KEY: ""
+  STORAGE_LOCAL_DIR: ./storage
+
+jobs:
+  node-quality:
+    name: Node typecheck, build, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=@interviewer/shared-contracts
+      - run: npm run db:generate
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  python-quality:
+    name: Python pytest
+    runs-on: ubuntu-latest
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.13.2
+        ports:
+          - 6333:6333
+        options: >-
+          --ulimit nofile=65536:65536
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/ai-service/pyproject.toml
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e "./apps/ai-service[dev]"
+      - run: pytest -q
+        working-directory: apps/ai-service
+
+  integration:
+    name: Live integration (Node + AI + Qdrant + sandbox + ClamAV)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: interviewer
+          POSTGRES_PASSWORD: interviewer_ci_password
+          POSTGRES_DB: autonomous_interviewer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U interviewer -d autonomous_interviewer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --ulimit nofile=65536:65536
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --ulimit nofile=65536:65536
+      qdrant:
+        image: qdrant/qdrant:v1.13.2
+        ports:
+          - 6333:6333
+        options: >-
+          --ulimit nofile=65536:65536
+      clamav:
+        image: clamav/clamav:1.4
+        ports:
+          - 3310:3310
+        options: >-
+          --health-cmd "/usr/local/bin/clamdcheck.sh"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+          --health-start-period 120s
+    env:
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: 127.0.0.1
+      CLAMAV_PORT: "3310"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/ai-service/pyproject.toml
+      - run: npm ci
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e "./apps/ai-service[dev]"
+      - run: npm run build --workspace=@interviewer/shared-contracts
+      - run: npm run db:generate
+      - name: Apply database migrations
+        run: node ../../node_modules/prisma/build/index.js migrate deploy
+        working-directory: apps/api
+      - name: Build sandbox and broker images
+        run: |
+          docker build --target sandbox -t interviewer-code-sandbox:phase6 apps/code-runner
+          docker build --target broker -t interviewer-code-runner:ci apps/code-runner
+      - name: Start code-runner broker
+        run: |
+          docker run -d --name ci-code-runner \
+            -p 8200:8200 \
+            -e CODE_RUNNER_TOKEN="$CODE_RUNNER_TOKEN" \
+            -e CODE_SANDBOX_RUNTIME=runc \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=4m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            interviewer-code-runner:ci
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8200/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs ci-code-runner
+          exit 1
+      - name: Start AI service (deterministic mock provider)
+        working-directory: apps/ai-service
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8100 \
+            > /tmp/ai-service.log 2>&1 &
+          echo $! > /tmp/ai-service.pid
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8100/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/ai-service.log
+          exit 1
+      - name: Run live integration tests
+        run: npm run test:integration --workspace=@interviewer/api
+        env:
+          TEST_CODE_RUNNER_URL: http://127.0.0.1:8200
+      - name: Show AI service logs on failure
+        if: failure()
+        run: tail -200 /tmp/ai-service.log
+
+  browser:
+    name: Playwright and axe browser tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: interviewer
+          POSTGRES_PASSWORD: interviewer_ci_password
+          POSTGRES_DB: autonomous_interviewer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U interviewer -d autonomous_interviewer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      qdrant:
+        image: qdrant/qdrant:v1.13.2
+        ports:
+          - 6333:6333
+        options: >-
+          --ulimit nofile=65536:65536
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/ai-service/pyproject.toml
+      - run: npm ci
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e "./apps/ai-service[dev]"
+      - run: npm run build --workspace=@interviewer/shared-contracts
+      - run: npm run db:generate
+      - run: npm run build --workspace=@interviewer/api
+      - run: npm run build --workspace=@interviewer/web
+      - name: Apply migrations and seed demo data
+        run: |
+          node ../../node_modules/prisma/build/index.js migrate deploy
+          npm run demo:seed
+        working-directory: apps/api
+      - name: Start AI service (deterministic mock provider)
+        working-directory: apps/ai-service
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8100 \
+            > /tmp/ai-service.log 2>&1 &
+          echo $! > /tmp/ai-service.pid
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8100/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/ai-service.log
+          exit 1
+      - name: Start API
+        run: |
+          nohup node apps/api/dist/server.js > /tmp/api.log 2>&1 &
+          echo $! > /tmp/api.pid
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4000/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/api.log
+          exit 1
+        env:
+          CLAMAV_ENABLED: "false"
+          CODE_RUNNER_URL: ""
+          CORS_ORIGIN: http://127.0.0.1:4173,http://localhost:4173
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e --workspace=@interviewer/web
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
+          retention-days: 7
+      - name: Show service logs on failure
+        if: failure()
+        run: |
+          echo '--- API ---'
+          tail -200 /tmp/api.log || true
+          echo '--- AI ---'
+          tail -200 /tmp/ai-service.log || true

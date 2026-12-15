@@ -40,11 +40,13 @@ def _make_docx_bytes(text: str) -> bytes:
 
 def _sign(method: str, path: str, body: str) -> dict[str, str]:
     timestamp = str(int(time.time()))
+    nonce = str(uuid4())
     secret = os.environ["INTERNAL_SERVICE_HMAC_SECRET"]
-    canonical = f"{timestamp}.{method.upper()}.{path}.{body}"
+    canonical = f"{timestamp}.{nonce}.{method.upper()}.{path}.{body}"
     sig = hmac.new(secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
     return {
         "x-internal-timestamp": timestamp,
+        "x-internal-nonce": nonce,
         "x-internal-signature": sig,
         "content-type": "application/json",
     }

@@ -304,8 +304,9 @@ export function CompanyIntelligenceSection({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Company</label>
+            <label htmlFor="company-intel-company" className="mb-1 block text-xs text-slate-400">Company</label>
             <select
+              id="company-intel-company"
               value={selectedCompanySlug}
               onChange={(e) => {
                 const slug = e.target.value;
@@ -325,8 +326,9 @@ export function CompanyIntelligenceSection({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Target Role</label>
+            <label htmlFor="company-intel-role" className="mb-1 block text-xs text-slate-400">Target Role</label>
             <select
+              id="company-intel-role"
               value={selectedRoleNormalized}
               onChange={(e) => setSelectedRoleNormalized(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
@@ -341,8 +343,9 @@ export function CompanyIntelligenceSection({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Analyzed Resume</label>
+            <label htmlFor="company-intel-resume" className="mb-1 block text-xs text-slate-400">Analyzed Resume</label>
             <select
+              id="company-intel-resume"
               value={selectedResumeId}
               onChange={(e) => setSelectedResumeId(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
@@ -361,8 +364,9 @@ export function CompanyIntelligenceSection({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Round Focus (Optional)</label>
+            <label htmlFor="company-intel-round" className="mb-1 block text-xs text-slate-400">Round Focus (Optional)</label>
             <select
+              id="company-intel-round"
               value={roundType}
               onChange={(e) => setRoundType(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
@@ -376,8 +380,9 @@ export function CompanyIntelligenceSection({
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Question Count</label>
+            <label htmlFor="company-intel-question-count" className="mb-1 block text-xs text-slate-400">Question Count</label>
             <input
+              id="company-intel-question-count"
               type="number"
               min={3}
               max={25}
@@ -387,8 +392,9 @@ export function CompanyIntelligenceSection({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Target Duration (minutes)</label>
+            <label htmlFor="company-intel-duration" className="mb-1 block text-xs text-slate-400">Target Duration (minutes)</label>
             <input
+              id="company-intel-duration"
               type="number"
               min={10}
               max={180}
@@ -400,10 +406,11 @@ export function CompanyIntelligenceSection({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-slate-400">
+          <label htmlFor="company-intel-mandatory-topics" className="mb-1 block text-xs text-slate-400">
             Mandatory Topics (comma-separated, enforced by deterministic selector)
           </label>
           <input
+            id="company-intel-mandatory-topics"
             type="text"
             value={mandatoryTopicsInput}
             onChange={(e) => setMandatoryTopicsInput(e.target.value)}
@@ -453,7 +460,7 @@ export function CompanyIntelligenceSection({
         <button
           type="submit"
           disabled={generating}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+          className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
         >
           {generating ? "Generating Interview Blueprint..." : "Generate Question Set"}
         </button>
@@ -541,7 +548,7 @@ export function CompanyIntelligenceSection({
               <button
                 type="button"
                 onClick={() => void handleSimulateNext()}
-                className="rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
+                className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
               >
                 Select Next Question ({askedIds.length}/{activeSet.items.length} asked, {elapsedMin} min)
               </button>

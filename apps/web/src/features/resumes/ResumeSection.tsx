@@ -38,7 +38,7 @@ export function ResumeSection({
               onUpload(f, selectedResume?.id);
               e.target.value = "";
             }}
-            className="text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-600 file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-sky-500"
+            className="text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-700 file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-sky-700"
           />
           {uploadingResume && (
             <span className="text-xs text-sky-300">Scanning and analyzing...</span>

@@ -441,30 +441,45 @@ export default function App() {
 
   const testAiBridge = async () => {
     setError(null);
+    if (!session) {
+      setError("Sign in as an administrator to test the internal AI bridge.");
+      return;
+    }
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/system/ai-ping`, {
+      const result = await apiFetch<InternalEchoResponse>("/api/v1/system/ai-ping", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: "web-console-ping" })
+        accessToken: session.accessToken,
+        onSessionRefreshed: setSession,
+        retryOn401: true,
+        body: { message: "web-console-ping" }
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setEchoResult(InternalEchoResponseSchema.parse(await res.json()));
+      setEchoResult(InternalEchoResponseSchema.parse(result));
     } catch (err) {
       handleError(err);
     }
   };
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-10">
+    <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-sky-700 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Skip to main content
+      </a>
+      <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-white">
+          <h1 className="text-xl font-semibold text-white sm:text-2xl">
             AI Autonomous Interviewer
           </h1>
+          <p className="mt-1 text-xs text-slate-400">
+            Resume-aware, company-grounded technical interviews with evidence-backed scoring.
+          </p>
         </div>
         {session && (
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-300">{session.user.email}</span>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="max-w-[14rem] truncate text-xs text-slate-300">{session.user.email}</span>
             <StatusBadge status={session.user.role} />
             <button
               onClick={() => void handleLogout(false)}
@@ -476,40 +491,66 @@ export default function App() {
         )}
       </header>
 
-      <nav className="mb-6 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-        {(
-          [
-            ["auth", "Auth & Sessions"],
-            ["candidate", "Candidate Profile & Consents"],
-            ["resumes", "Resumes & Analysis"],
-            ["company-prep", "Company Interview Prep"],
-            ["live-interview", "Live Interview"],
-            ["admin", "Admin & Audit"],
-            ["diagnostics", "System Diagnostics"]
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
-              tab === id
-                ? "bg-sky-600 text-white"
-                : "bg-slate-900 text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      <nav aria-label="Primary" className="mb-6 overflow-x-auto border-b border-slate-800 pb-3">
+        <div className="flex min-w-max flex-wrap gap-2">
+          {(
+            [
+              ["auth", "Auth & Sessions"],
+              ["candidate", "Candidate Profile & Consents"],
+              ["resumes", "Resumes & Analysis"],
+              ["company-prep", "Company Interview Prep"],
+              ["live-interview", "Live Interview"],
+              ["admin", "Admin & Audit"],
+              ["diagnostics", "System Diagnostics"]
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? "page" : undefined}
+              className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
+                tab === id
+                  ? "bg-sky-700 text-white"
+                  : "bg-slate-900 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </nav>
 
       {error && (
-        <div className="mb-5 rounded-lg border border-rose-500/40 bg-rose-950/40 p-3.5 text-sm text-rose-200">
-          {error}
+        <div
+          role="alert"
+          className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/40 p-3.5 text-sm text-rose-200"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => setError(null)}
+            className="rounded px-1 text-rose-300 hover:text-white"
+          >
+            ×
+          </button>
         </div>
       )}
       {notice && (
-        <div className="mb-5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 p-3.5 text-sm text-emerald-200">
-          {notice}
+        <div
+          role="status"
+          className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-950/40 p-3.5 text-sm text-emerald-200"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notice"
+            onClick={() => setNotice(null)}
+            className="rounded px-1 text-emerald-300 hover:text-white"
+          >
+            ×
+          </button>
         </div>
       )}
 
@@ -525,7 +566,7 @@ export default function App() {
                   type="button"
                   onClick={() => setAuthMode("login")}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                    authMode === "login" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-300"
+                    authMode === "login" ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-300"
                   }`}
                 >
                   Login
@@ -534,7 +575,7 @@ export default function App() {
                   type="button"
                   onClick={() => setAuthMode("register")}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                    authMode === "register" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-300"
+                    authMode === "register" ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-300"
                   }`}
                 >
                   Register Candidate
@@ -543,8 +584,9 @@ export default function App() {
 
               {authMode === "register" && (
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Full Name</label>
+                  <label htmlFor="auth-full-name" className="mb-1 block text-xs text-slate-400">Full Name</label>
                   <input
+                    id="auth-full-name"
                     type="text"
                     required
                     value={fullName}
@@ -555,8 +597,9 @@ export default function App() {
               )}
 
               <div>
-                <label className="mb-1 block text-xs text-slate-400">Email</label>
+                <label htmlFor="auth-email" className="mb-1 block text-xs text-slate-400">Email</label>
                 <input
+                  id="auth-email"
                   type="email"
                   required
                   value={email}
@@ -566,10 +609,11 @@ export default function App() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs text-slate-400">
+                <label htmlFor="auth-password" className="mb-1 block text-xs text-slate-400">
                   Password (min 8 chars, upper, lower, digit)
                 </label>
                 <input
+                  id="auth-password"
                   type="password"
                   required
                   value={password}
@@ -580,7 +624,7 @@ export default function App() {
 
               <button
                 type="submit"
-                className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+                className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
               >
                 {authMode === "register" ? "Create Account" : "Sign In"}
               </button>
@@ -602,6 +646,11 @@ export default function App() {
                 </button>
               </div>
               <div className="space-y-2">
+                {activeSessions.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-slate-800 px-3.5 py-4 text-xs text-slate-400">
+                    No active sessions. Sign in again to create a refresh session.
+                  </p>
+                )}
                 {activeSessions.map((s) => (
                   <div
                     key={s.id}
@@ -609,7 +658,7 @@ export default function App() {
                   >
                     <div>
                       <p className="font-mono text-slate-300">{s.id}</p>
-                      <p className="text-slate-500">{s.userAgent ?? "Unknown client"}</p>
+                      <p className="text-slate-400">{s.userAgent ?? "Unknown client"}</p>
                     </div>
                     <span className="text-slate-400">
                       Expires {new Date(s.expiresAt).toLocaleDateString()}
@@ -636,8 +685,9 @@ export default function App() {
               >
                 <h2 className="text-sm font-semibold text-white">Candidate Profile</h2>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Full Name</label>
+                  <label htmlFor="profile-full-name" className="mb-1 block text-xs text-slate-400">Full Name</label>
                   <input
+                    id="profile-full-name"
                     type="text"
                     required
                     value={editFullName}
@@ -647,8 +697,9 @@ export default function App() {
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs text-slate-400">Years Experience</label>
+                    <label htmlFor="profile-years" className="mb-1 block text-xs text-slate-400">Years Experience</label>
                     <input
+                      id="profile-years"
                       type="number"
                       step="0.5"
                       min="0"
@@ -659,10 +710,11 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-slate-400">
+                    <label htmlFor="profile-target-roles" className="mb-1 block text-xs text-slate-400">
                       Target Roles (comma-separated)
                     </label>
                     <input
+                      id="profile-target-roles"
                       type="text"
                       value={editTargetRoles}
                       onChange={(e) => setEditTargetRoles(e.target.value)}
@@ -673,7 +725,7 @@ export default function App() {
                 </div>
                 <button
                   type="submit"
-                  className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+                  className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
                 >
                   Save Profile
                 </button>
@@ -694,7 +746,7 @@ export default function App() {
                     >
                       <div>
                         <p className="text-xs font-semibold text-slate-200">{type}</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-400">
                           {latest
                             ? `${latest.granted ? "Granted" : "Revoked"} on ${new Date(latest.grantedAt).toLocaleString()}`
                             : "Not yet recorded"}
@@ -705,7 +757,7 @@ export default function App() {
                           onClick={() => void handleConsentToggle(type, true)}
                           className={`rounded px-3 py-1 text-xs ${
                             granted
-                              ? "bg-emerald-600 text-white"
+                              ? "bg-emerald-700 text-white"
                               : "border border-slate-700 bg-slate-800 text-slate-300"
                           }`}
                         >
@@ -715,7 +767,7 @@ export default function App() {
                           onClick={() => void handleConsentToggle(type, false)}
                           className={`rounded px-3 py-1 text-xs ${
                             latest && !granted
-                              ? "bg-rose-600 text-white"
+                              ? "bg-rose-700 text-white"
                               : "border border-slate-700 bg-slate-800 text-slate-300"
                           }`}
                         >
@@ -726,7 +778,7 @@ export default function App() {
                   );
                 })}
                 {consents.length > 0 && (
-                  <p className="pt-1 text-xs text-slate-500">
+                  <p className="pt-1 text-xs text-slate-400">
                     Total recorded consent events: {consents.length}
                   </p>
                 )}
@@ -798,6 +850,11 @@ export default function App() {
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
                 <h2 className="mb-3 text-sm font-semibold text-white">Users & RBAC</h2>
                 <div className="space-y-2">
+                  {adminUsers.length === 0 && (
+                    <p className="rounded-lg border border-dashed border-slate-800 px-3.5 py-4 text-xs text-slate-400">
+                      No users loaded. Refresh after signing in as an administrator.
+                    </p>
+                  )}
                   {adminUsers.map((u) => (
                     <div
                       key={u.id}
@@ -805,10 +862,11 @@ export default function App() {
                     >
                       <div>
                         <p className="font-medium text-slate-200">{u.email}</p>
-                        <p className="text-slate-500">{u.id}</p>
+                        <p className="text-slate-400">{u.id}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <select
+                          aria-label={`Role for ${u.email}`}
                           value={u.role}
                           onChange={(e) =>
                             void handleAdminRoleChange(u.id, e.target.value as UserRole)
@@ -839,7 +897,16 @@ export default function App() {
                 <h2 className="mb-3 text-sm font-semibold text-white">
                   Recent Audit Logs ({auditLogs.length})
                 </h2>
-                <div className="max-h-72 space-y-2 overflow-y-auto">
+                <div
+                  className="max-h-72 space-y-2 overflow-y-auto"
+                  tabIndex={0}
+                  aria-label="Recent audit logs"
+                >
+                  {auditLogs.length === 0 && (
+                    <p className="rounded-lg border border-dashed border-slate-800 px-3.5 py-4 text-xs text-slate-400">
+                      No audit events recorded yet.
+                    </p>
+                  )}
                   {auditLogs.map((log) => (
                     <div
                       key={log.id}
@@ -847,7 +914,7 @@ export default function App() {
                     >
                       <div className="flex justify-between text-slate-300">
                         <span className="font-semibold">{log.action}</span>
-                        <span className="text-slate-500">
+                        <span className="text-slate-400">
                           {new Date(log.createdAt).toLocaleString()}
                         </span>
                       </div>
@@ -878,17 +945,37 @@ export default function App() {
             <button
               onClick={() => void fetchHealth()}
               disabled={loadingHealth}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
             >
               {loadingHealth ? "Checking..." : "Refresh Health"}
             </button>
           </div>
+          {loadingHealth && !health && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-sm text-slate-400"
+            >
+              Checking dependency health…
+            </div>
+          )}
+          {!loadingHealth && !health && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-sm text-slate-400">
+              Health data is unavailable. Refresh to retry against the API.
+            </div>
+          )}
           {health && (
             <div className="space-y-3">
               <DependencyRow name="PostgreSQL (Prisma)" dep={health.dependencies.postgres} />
               <DependencyRow name="Redis (Locks & Queues)" dep={health.dependencies.redis} />
               <DependencyRow name="Qdrant (Vector DB)" dep={health.dependencies.qdrant} />
               <DependencyRow name="Python AI Service (FastAPI)" dep={health.dependencies.aiService} />
+              {health.dependencies.codeRunner && (
+                <DependencyRow name="Coding Sandbox Runner" dep={health.dependencies.codeRunner} />
+              )}
+              {health.dependencies.clamav && (
+                <DependencyRow name="ClamAV Malware Scanner" dep={health.dependencies.clamav} />
+              )}
             </div>
           )}
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
@@ -916,6 +1003,7 @@ export default function App() {
           </div>
         </section>
       )}
-    </main>
+      </main>
+    </>
   );
 }

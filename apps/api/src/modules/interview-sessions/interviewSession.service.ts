@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { Prisma, SessionStatus } from "@prisma/client";
+import { Prisma, type SessionStatus } from "@prisma/client";
 import { CodeEvaluationSchema, CodeRunnerLanguageSchema, VOICE_INTERVIEW_CONSENTS } from "@interviewer/shared-contracts";
 import type {
   CreatePhase5SessionRequest,
@@ -1451,6 +1451,105 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
         );
       }
       return persistReportForSession(row.id, correlationId);
+    },
+
+    /**
+     * Enforces data-retention policy:
+     * - Transcripts/answers for sessions past `retentionExpiresAt` are irreversibly erased.
+     * - Report free-text/evidence content older than REPORT_RETENTION_DAYS is erased while
+     *   aggregate scores remain for historical analytics.
+     * - Expired/revoked refresh tokens older than AUTH_TOKEN_RETENTION_DAYS are deleted.
+     */
+    async purgeExpiredRetentionData(params: {
+      actorUserId?: string;
+      meta?: RequestMeta;
+    } = {}): Promise<{
+      transcriptsPurged: number;
+      reportsPurged: number;
+      authTokensPurged: number;
+    }> {
+      const env = getEnv();
+      const now = new Date();
+      const dayMs = 24 * 60 * 60 * 1000;
+
+      const expiredSessions = await prisma.interviewSession.findMany({
+        where: { retentionExpiresAt: { lte: now } },
+        select: { id: true }
+      });
+      let transcriptsPurged = 0;
+      if (expiredSessions.length > 0) {
+        const sessionIds = expiredSessions.map((session) => session.id);
+        await prisma.$transaction([
+          prisma.interviewTurn.updateMany({
+            where: { sessionId: { in: sessionIds } },
+            data: {
+              candidateAnswerText: null,
+              submittedCodeSnippet: null,
+              codeEvaluation: Prisma.DbNull,
+              aiFeedback: null,
+              evaluationError: null,
+              observedEvidence: [],
+              missingSignals: [],
+              rubricBreakdown: []
+            }
+          }),
+          // Clear the trigger so this batch is not reprocessed on the next sweep.
+          prisma.interviewSession.updateMany({
+            where: { id: { in: sessionIds } },
+            data: { retentionExpiresAt: null }
+          })
+        ]);
+        transcriptsPurged = sessionIds.length;
+      }
+
+      const reportCutoff = new Date(now.getTime() - env.REPORT_RETENTION_DAYS * dayMs);
+      const reports = await prisma.interviewReport.updateMany({
+        where: {
+          generatedAt: { lte: reportCutoff },
+          NOT: { provenanceNote: { startsWith: "Retention policy purge" } }
+        },
+        data: {
+          summary: "Report content purged under the configured retention policy.",
+          observedStrengths: [],
+          aiFeedbackInsights: [],
+          improvementAreas: [],
+          technicalSkillsAssessment: [],
+          companyRoleGaps: [],
+          recommendedLearningTopics: [],
+          questionAssessments: [],
+          provenanceNote:
+            "Retention policy purge: free-text evidence and AI commentary removed after the retention window."
+        }
+      });
+
+      const authCutoff = new Date(now.getTime() - env.AUTH_TOKEN_RETENTION_DAYS * dayMs);
+      const authTokens = await prisma.refreshToken.deleteMany({
+        where: {
+          OR: [{ expiresAt: { lte: authCutoff } }, { revokedAt: { lte: authCutoff } }]
+        }
+      });
+
+      if (transcriptsPurged > 0 || reports.count > 0 || authTokens.count > 0) {
+        await recordAuditLog({
+          actorUserId: params.actorUserId ?? null,
+          actorRole: params.actorUserId ? "ADMIN" : null,
+          action: "INTERVIEW_RETENTION_PURGED",
+          resourceType: "interview_session",
+          ipAddress: params.meta?.ipAddress,
+          correlationId: params.meta?.correlationId,
+          metadata: {
+            transcriptsPurged,
+            reportsPurged: reports.count,
+            authTokensPurged: authTokens.count
+          }
+        });
+      }
+
+      return {
+        transcriptsPurged,
+        reportsPurged: reports.count,
+        authTokensPurged: authTokens.count
+      };
     }
   };
 }

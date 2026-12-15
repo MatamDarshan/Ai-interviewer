@@ -15,6 +15,7 @@ import {
   updateUserStatus,
   upsertSystemConfig
 } from "./admin.service.js";
+import { createInterviewSessionService } from "../interview-sessions/interviewSession.service.js";
 import { createResumeService } from "../resumes/resumes.service.js";
 
 const PaginationQuerySchema = z.object({
@@ -129,6 +130,19 @@ export function createAdminRouter(): Router {
     try {
       const resumeService = createResumeService();
       const result = await resumeService.purgeExpiredResumes({
+        actorUserId: req.auth!.userId,
+        meta: extractMeta(req)
+      });
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/retention/purge", async (req, res, next) => {
+    try {
+      const interviewSessionService = createInterviewSessionService();
+      const result = await interviewSessionService.purgeExpiredRetentionData({
         actorUserId: req.auth!.userId,
         meta: extractMeta(req)
       });

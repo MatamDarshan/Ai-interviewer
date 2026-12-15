@@ -53,10 +53,17 @@ export function errorHandler(
     "Unhandled API error"
   );
 
+  // Never expose internal exception text to clients in production; it can
+  // leak connection strings, filesystem paths, provider details, or stack data.
+  const isProduction = process.env.NODE_ENV === "production";
   res.status(500).json({
     error: {
       code: "INTERNAL_SERVER_ERROR",
-      message: err instanceof Error ? err.message : "Unexpected error",
+      message: isProduction
+        ? "An unexpected error occurred. Contact support with the correlation ID."
+        : err instanceof Error
+          ? err.message
+          : "Unexpected error",
       correlationId: req.correlationId
     }
   });

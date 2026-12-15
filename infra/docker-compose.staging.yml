@@ -1,0 +1,12 @@
+# Additive overlay for a local production-parity staging stack.
+#
+# Use this only after docker-compose.prod.yml. It keeps production settings for
+# the API and infrastructure, but allows the AI service to run in staging mode
+# with the deterministic mock provider so demos and browser tests work without
+# a live external model. Never use this overlay for production.
+services:
+  ai-service:
+    environment:
+      APP_ENV: staging
+      LLM_PRIMARY_PROVIDER: ${STAGING_LLM_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}

@@ -47,7 +47,38 @@ const EnvSchema = z.object({
     .transform((v) => v === "true"),
   RESUME_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
-  REPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(90)
+  REPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+  AUTH_TOKEN_RETENTION_DAYS: z.coerce.number().int().positive().default(30)
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV !== "production") return;
+  const placeholderValues = new Set([
+    "change_me_local_postgres_password",
+    "replace_with_a_long_random_secret",
+    "replace_with_a_second_long_random_secret",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ]);
+  const secretFields = [
+    "JWT_ACCESS_SECRET",
+    "JWT_REFRESH_SECRET",
+    "INTERNAL_SERVICE_HMAC_SECRET",
+    "FILE_ENCRYPTION_KEY"
+  ] as const;
+  for (const field of secretFields) {
+    if (placeholderValues.has(env[field])) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} still uses a placeholder value; set a unique production secret`
+      });
+    }
+  }
+  if (env.CORS_ORIGIN.split(",").some((origin) => origin.trim() === "*")) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["CORS_ORIGIN"],
+      message: "CORS_ORIGIN must not be '*' in production"
+    });
+  }
 }).refine((env) => !env.CODE_RUNNER_URL || env.CODE_RUNNER_TOKEN.length >= 32, {
   path: ["CODE_RUNNER_TOKEN"],
   message: "CODE_RUNNER_TOKEN must be at least 32 characters when the runner is enabled"

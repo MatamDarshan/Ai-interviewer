@@ -1,0 +1,33 @@
+{
+  email {$ACME_EMAIL}
+}
+
+{$PUBLIC_HOST} {
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+    -Server
+  }
+
+  @backend path /api/* /health /health/* /metrics /socket.io/*
+  handle @backend {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    header {
+      Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'"
+    }
+    reverse_proxy web:80
+  }
+
+  log {
+    output stdout
+    format json
+  }
+}

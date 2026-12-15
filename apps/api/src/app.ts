@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { getEnv } from "./config/env.js";
 import { logger } from "./lib/logger.js";
+import { metricsMiddleware } from "./lib/metrics.js";
 import { correlationIdMiddleware } from "./middleware/correlationId.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import type { RateLimitStore } from "./middleware/rateLimiter.js";
@@ -54,6 +55,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use(correlationIdMiddleware);
+  app.use(metricsMiddleware);
 
   if (!options.disableHttpLogging) {
     app.use(
@@ -61,7 +63,21 @@ export function createApp(options: CreateAppOptions = {}) {
         logger,
         customProps: (req) => ({
           correlationId: req.correlationId
-        })
+        }),
+        // Never serialize raw inbound headers: they contain cookies (refresh
+        // tokens) and credentials. Only log non-sensitive request metadata.
+        serializers: {
+          req: (req) => ({
+            id: req.id,
+            method: req.method,
+            url: req.url,
+            remoteAddress: req.remoteAddress,
+            remotePort: req.remotePort
+          }),
+          res: (res) => ({
+            statusCode: res.statusCode
+          })
+        }
       })
     );
   }

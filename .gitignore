@@ -29,6 +29,15 @@ build/
 .DS_Store
 Thumbs.db
 
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Local encrypted resume & quarantine storage
 storage/
 apps/api/storage/
+
+# Local backups
+backups/

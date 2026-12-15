@@ -358,8 +358,9 @@ export function InterviewSessionSection({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Company</label>
+            <label htmlFor="interview-company" className="mb-1 block text-xs text-slate-400">Company</label>
             <select
+              id="interview-company"
               value={companySlug}
               onChange={(e) => {
                 const slug = e.target.value;
@@ -379,8 +380,9 @@ export function InterviewSessionSection({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Role</label>
+            <label htmlFor="interview-role" className="mb-1 block text-xs text-slate-400">Role</label>
             <select
+              id="interview-role"
               value={roleNormalized}
               onChange={(e) => setRoleNormalized(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
@@ -395,8 +397,9 @@ export function InterviewSessionSection({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Resume</label>
+            <label htmlFor="interview-resume" className="mb-1 block text-xs text-slate-400">Resume</label>
             <select
+              id="interview-resume"
               value={resumeId}
               onChange={(e) => setResumeId(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
@@ -415,8 +418,9 @@ export function InterviewSessionSection({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Duration (min)</label>
+            <label htmlFor="interview-duration" className="mb-1 block text-xs text-slate-400">Duration (min)</label>
             <input
+              id="interview-duration"
               type="number"
               min={5}
               max={180}
@@ -426,8 +430,9 @@ export function InterviewSessionSection({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Question Target</label>
+            <label htmlFor="interview-question-count" className="mb-1 block text-xs text-slate-400">Question Target</label>
             <input
+              id="interview-question-count"
               type="number"
               min={3}
               max={25}
@@ -437,8 +442,9 @@ export function InterviewSessionSection({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Mandatory Topics</label>
+            <label htmlFor="interview-mandatory-topics" className="mb-1 block text-xs text-slate-400">Mandatory Topics</label>
             <input
+              id="interview-mandatory-topics"
               type="text"
               value={mandatoryTopicsInput}
               onChange={(e) => setMandatoryTopicsInput(e.target.value)}
@@ -450,7 +456,7 @@ export function InterviewSessionSection({
         <button
           type="submit"
           disabled={busy}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+          className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
         >
           {busy ? "Working..." : "Start New Interview Session"}
         </button>
@@ -536,7 +542,7 @@ export function InterviewSessionSection({
                 <button
                   onClick={() => void handleLifecycle("start")}
                   disabled={busy}
-                  className="rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
+                  className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
                 >
                   Begin Interview
                 </button>
@@ -554,7 +560,7 @@ export function InterviewSessionSection({
                 <button
                   onClick={() => void handleLifecycle("resume")}
                   disabled={busy}
-                  className="rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
+                  className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
                 >
                   Resume Session
                 </button>
@@ -566,7 +572,7 @@ export function InterviewSessionSection({
                   <button
                     onClick={() => void handleLifecycle("complete")}
                     disabled={busy}
-                    className="rounded bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-500"
+                    className="rounded bg-amber-700 px-3 py-1.5 font-medium text-white hover:bg-amber-700"
                   >
                     Finish & Evaluate Status
                   </button>
@@ -585,7 +591,7 @@ export function InterviewSessionSection({
                 <button
                   onClick={() => void handleFetchReport()}
                   disabled={busy}
-                  className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
+                  className="rounded bg-sky-700 px-3 py-1.5 font-medium text-white hover:bg-sky-700"
                 >
                   Load Structured Report
                 </button>
@@ -700,7 +706,7 @@ export function InterviewSessionSection({
                   type="button"
                   disabled={answerDisabled}
                   onClick={() => void handleSubmitAnswer("NONE")}
-                  className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+                  className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
                 >
                   Submit Answer
                 </button>

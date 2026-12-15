@@ -3,6 +3,7 @@ import { z } from "zod";
 export const INTERNAL_HEADERS = {
   SIGNATURE: "x-internal-signature",
   TIMESTAMP: "x-internal-timestamp",
+  NONCE: "x-internal-nonce",
   CORRELATION_ID: "x-correlation-id"
 } as const;
 
