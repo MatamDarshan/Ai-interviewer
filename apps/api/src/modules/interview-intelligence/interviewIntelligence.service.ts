@@ -118,9 +118,9 @@ function toItemDto(row: {
   };
 }
 
-function toSetDto(row: {
+export function toSetDto(row: {
   id: string;
-  companyId: string;
+  companyId: string | null;
   jobRoleId: string | null;
   resumeId: string;
   createdByUserId: string;
@@ -134,7 +134,7 @@ function toSetDto(row: {
   evidenceSummary: Prisma.JsonValue;
   planMetadata: Prisma.JsonValue;
   createdAt: Date;
-  company: { slug: string; name: string; isSynthetic: boolean };
+  company: { slug: string; name: string; isSynthetic: boolean } | null;
   jobRole: { normalizedRole: string; title: string } | null;
   items: Parameters<typeof toItemDto>[0][];
 }) {

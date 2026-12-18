@@ -65,8 +65,9 @@ export type CodeEvaluation = z.infer<typeof CodeEvaluationSchema>;
 
 export const CreatePhase5SessionRequestSchema = z.object({
   resumeId: z.string().uuid(),
-  companySlug: z.string().trim().min(2).max(80),
-  roleNormalized: z.string().trim().min(2).max(120),
+  mode: z.enum(["RESUME", "COMPANY"]).default("COMPANY"),
+  companySlug: z.string().trim().min(2).max(80).optional(),
+  roleNormalized: z.string().trim().min(2).max(120).optional(),
   roundType: CompanyRoundTypeSchema.optional(),
   questionSetId: z.string().uuid().optional(),
   targetDurationSec: z.number().int().min(300).max(10800).default(2700),
@@ -80,6 +81,13 @@ export const CreatePhase5SessionRequestSchema = z.object({
   categories: z.array(InterviewQuestionFormatSchema).optional(),
   customJobDescription: z.string().max(20000).optional(),
   includeAiSynthesis: z.boolean().default(true)
+}).superRefine((input, ctx) => {
+  if (input.mode === "COMPANY" && (!input.companySlug || !input.roleNormalized)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["companySlug"], message: "Company practice requires a company and role" });
+  }
+  if (input.mode === "RESUME" && (input.companySlug || input.roleNormalized || input.questionSetId || input.customJobDescription || input.roundType)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mode"], message: "Resume practice cannot include company context or an existing question set" });
+  }
 });
 export type CreatePhase5SessionRequest = z.infer<typeof CreatePhase5SessionRequestSchema>;
 
@@ -342,7 +350,7 @@ export const InterviewSessionDetailDtoSchema = z.object({
   candidateId: z.string().uuid(),
   resumeId: z.string().uuid(),
   companyId: z.string().uuid().nullable(),
-  jobRoleId: z.string().uuid(),
+  jobRoleId: z.string().uuid().nullable(),
   questionSetId: z.string().uuid().nullable(),
   company: z
     .object({
@@ -354,7 +362,8 @@ export const InterviewSessionDetailDtoSchema = z.object({
   role: z.object({
     normalizedRole: z.string(),
     title: z.string()
-  }),
+  }).nullable(),
+  mode: z.enum(["RESUME", "COMPANY"]),
   status: SessionStatusSchema,
   estimatedDurationSec: z.number().int().positive(),
   elapsedActiveSec: z.number().int().nonnegative(),

@@ -26,9 +26,10 @@ async function assertNoSeriousA11yViolations(page: Page): Promise<void> {
 
 async function signIn(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel(/Password/).fill(password);
-  await page.getByRole("button", { name: "Sign In" }).click();
+  await page.locator("form").getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Signed in." })).toBeVisible();
 }
 
@@ -49,6 +50,7 @@ test.describe("accessible application shell", () => {
     );
     expect(horizontalOverflow).toBeLessThanOrEqual(1);
     await assertNoSeriousA11yViolations(page);
+    await page.screenshot({ path: test.info().outputPath("homepage.png"), fullPage: true });
   });
 
   test("mobile layout remains usable and accessible", async ({ page }) => {
@@ -62,6 +64,22 @@ test.describe("accessible application shell", () => {
     );
     expect(horizontalOverflow).toBeLessThanOrEqual(1);
     await assertNoSeriousA11yViolations(page);
+    await page.screenshot({ path: test.info().outputPath("homepage.png"), fullPage: true });
+  });
+
+  test("public preparation navigation offers a clear sign-in step", async ({ page }) => {
+    await page.goto("/");
+    for (const name of ["My resume", "Interview practice", "Company prep"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      await expect(page.getByRole("button", { name: "Sign in to get started" })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Sign in to get started" }).click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
+    await page.getByRole("button", { name: "Register Candidate" }).click();
+    await expect(page.getByLabel("Full Name")).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
   });
 
   test("candidate sign-in exposes labelled profile, consent, and resume views", async ({
@@ -69,17 +87,18 @@ test.describe("accessible application shell", () => {
   }) => {
     await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
 
-    await page.getByRole("button", { name: "Candidate Profile & Consents" }).click();
+    await page.getByRole("button", { name: "My profile" }).click();
     await expect(page.getByLabel("Full Name")).toHaveValue("Jordan Rivera");
     await expect(page.getByText("Privacy & Consent Records")).toBeVisible();
     await assertNoSeriousA11yViolations(page);
 
-    await page.getByRole("button", { name: "Resumes & Analysis" }).click();
+    await page.getByRole("button", { name: "My resume" }).click();
     await expect(page.getByText("jordan-rivera-demo-resume.pdf").first()).toBeVisible();
   });
 
   test("administrator can open the audit console", async ({ page }) => {
     await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await page.getByText("Account & tools", { exact: true }).click();
     await page.getByRole("button", { name: "Admin & Audit" }).click();
     await expect(page.getByRole("heading", { name: "Users & RBAC" })).toBeVisible();
     await expect(page.getByText(ADMIN_EMAIL).first()).toBeVisible();
@@ -93,25 +112,26 @@ test.describe("candidate interview journey", () => {
   }) => {
     test.setTimeout(150_000);
     await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
-    await page.getByRole("button", { name: "Live Interview" }).click();
-    await expect(page.getByRole("heading", { name: "Technical interview" })).toBeVisible();
+    await page.getByRole("button", { name: "Interview practice" }).click();
+    await expect(page.getByRole("heading", { name: "Make your next interview a practice run." })).toBeVisible();
+    await page.getByRole("radio", { name: /A specific company/ }).check();
 
-    await page.getByLabel("Company").selectOption({ label: "Acme Cloud (Synthetic)" });
-    await page.getByLabel("Role").selectOption({ label: "Backend Engineer" });
+    await page.getByLabel("Company to prepare for").selectOption({ label: "Acme Cloud (sample company)" });
+    await page.getByLabel("Target role").selectOption({ label: "Backend Engineer" });
     await page
-      .getByLabel("Resume")
+      .getByLabel("Choose your resume")
       .selectOption({ label: "jordan-rivera-demo-resume.pdf" });
 
-    await page.getByRole("button", { name: "Start New Interview Session" }).click();
+    await page.getByRole("button", { name: "Start practice interview" }).click();
     await expect(
       page.getByRole("status").filter({ hasText: "Interview session created and started." })
     ).toBeVisible();
-    await expect(page.getByText("IN_PROGRESS").first()).toBeVisible();
+    await expect(page.getByText("In progress").first()).toBeVisible();
 
     const codingExercise = page.getByRole("heading", { name: /Coding exercise/ });
     if (await codingExercise.isVisible().catch(() => false)) {
       await page
-        .getByLabel(/Program \(graded on submission\)/)
+        .getByLabel(/Your program/)
         .fill("values = list(map(int, input().split()))\nprint(max(values[1:]))\n");
     } else {
       await page
@@ -123,11 +143,11 @@ test.describe("candidate interview journey", () => {
         );
     }
 
-    await page.getByRole("button", { name: "Submit Answer" }).click();
+    await page.getByRole("button", { name: "Submit answer" }).click();
     await expect(
       page.getByRole("status").filter({ hasText: /Answer recorded|Duplicate submission/ })
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Turn History & Evaluations" })).toBeVisible();
+    await expect(page.getByText("Review your answers", { exact: false })).toBeVisible();
     await assertNoSeriousA11yViolations(page);
   });
 });

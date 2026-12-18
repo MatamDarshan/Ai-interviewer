@@ -36,6 +36,7 @@ import {
   type GenerateCompanyQuestionsFn
 } from "../interview-intelligence/interviewIntelligence.service.js";
 import type { KbHybridRetrieveFn } from "../kb/kbIntelligence.service.js";
+import { createResumeQuestionSet } from "./resumeQuestionPlan.js";
 import { getCodingChallenge, gradeCodeSubmission } from "./codingChallenge.js";
 
 export type PhraseQuestionFn = (
@@ -244,6 +245,7 @@ function formatSessionDetail(
     questionSetId: row.questionSetId,
     company: row.company,
     role: row.jobRole,
+    mode: row.companyId ? "COMPANY" : "RESUME",
     status: row.status,
     estimatedDurationSec: row.estimatedDurationSec,
     elapsedActiveSec: row.elapsedActiveSec,
@@ -369,8 +371,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       aiReport = await generateReportFn(
         {
           sessionId: row.id,
-          companyName: row.company?.name ?? "Standard Role",
-          roleTitle: row.jobRole.title,
+          companyName: row.company?.name ?? "Resume-only practice (no company)",
+          roleTitle: row.jobRole?.title ?? "Project and technology discussion (no target role)",
           completionStatus,
           incompletionReason: row.incompletionReason,
           mandatoryTopics,
@@ -469,7 +471,9 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       const correlationId = params.meta.correlationId ?? crypto.randomUUID();
 
       // Reuse Phase 4B intelligence generator or attach verified existing questionSetId
-      const questionSet = params.input.questionSetId
+      const questionSet = params.input.mode === "RESUME"
+        ? await createResumeQuestionSet(params.input, params.actorUserId, params.actorRole)
+        : params.input.questionSetId
         ? await phase4bService.getQuestionSetById({
             questionSetId: params.input.questionSetId,
             actorUserId: params.actorUserId,
@@ -478,8 +482,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
         : await phase4bService.generateQuestionSet({
             input: {
               resumeId: params.input.resumeId,
-              companySlug: params.input.companySlug,
-              roleNormalized: params.input.roleNormalized,
+              companySlug: params.input.companySlug!,
+              roleNormalized: params.input.roleNormalized!,
               roundType: params.input.roundType,
               targetDurationSec: params.input.targetDurationSec,
               targetQuestionCount: params.input.targetQuestionCount,
@@ -498,19 +502,17 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
         where: { id: questionSet.resumeId },
         select: { candidateId: true }
       });
-      const company = await prisma.company.findUniqueOrThrow({
-        where: { slug: questionSet.company.slug },
-        select: { id: true }
-      });
-      const role = await prisma.jobRole.findUniqueOrThrow({
-        where: {
-          companyId_normalizedRole: {
-            companyId: company.id,
-            normalizedRole: questionSet.role?.normalizedRole ?? params.input.roleNormalized
-          }
-        },
+      if (questionSet.resumeId !== params.input.resumeId || (params.input.mode === "COMPANY" &&
+          (questionSet.company?.slug !== params.input.companySlug || questionSet.role?.normalizedRole !== params.input.roleNormalized))) {
+        throw new BadRequestError("The question set must match the selected resume, company and role");
+      }
+      const company = questionSet.company ? await prisma.company.findUniqueOrThrow({
+        where: { slug: questionSet.company.slug }, select: { id: true }
+      }) : null;
+      const role = company && questionSet.role ? await prisma.jobRole.findUniqueOrThrow({
+        where: { companyId_normalizedRole: { companyId: company.id, normalizedRole: questionSet.role.normalizedRole } },
         select: { id: true, normalizedRole: true }
-      });
+      }) : null;
 
       const retentionExpiresAt = new Date(
         Date.now() + env.TRANSCRIPT_RETENTION_DAYS * 24 * 60 * 60 * 1000
@@ -521,15 +523,15 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
           data: {
             candidateId: resume.candidateId,
             resumeId: questionSet.resumeId,
-            companyId: company.id,
-            jobRoleId: role.id,
+            companyId: company?.id ?? null,
+            jobRoleId: role?.id ?? null,
             questionSetId: questionSet.id,
             status: "CREATED",
             customJobDescription: params.input.customJobDescription
               ? sanitizeUntrustedText(params.input.customJobDescription).sanitizedText
               : null,
             estimatedDurationSec: params.input.targetDurationSec,
-            targetQuestionCount: params.input.targetQuestionCount,
+            targetQuestionCount: questionSet.targetQuestionCount,
             maxFollowUpsPerQuestion: params.input.maxFollowUpsPerQuestion,
             mandatoryTopics: questionSet.mandatoryTopics as Prisma.InputJsonValue,
             coveredTopics: [] as Prisma.InputJsonValue,
@@ -581,8 +583,9 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
             ipAddress: params.meta.ipAddress,
             correlationId,
             metadata: {
-              companySlug: questionSet.company.slug,
-              roleNormalized: role.normalizedRole,
+              mode: params.input.mode,
+              companySlug: questionSet.company?.slug ?? null,
+              roleNormalized: role?.normalizedRole ?? null,
               questionSetId: questionSet.id
             }
           },
@@ -657,8 +660,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
 
       const phrased = await safePhrasePrompt(
         {
-          companyName: row.company?.name ?? "Target Company",
-          roleTitle: row.jobRole.title,
+          companyName: row.company?.name ?? "Resume-only practice (no company)",
+          roleTitle: row.jobRole?.title ?? "Project and technology discussion (no target role)",
           questionCategory: firstItem.questionCategory,
           promptKind: "PRIMARY_QUESTION",
           basePrompt: firstItem.prompt,
@@ -1090,8 +1093,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
       try {
         evalResult = await evaluateAnswerFn(
           {
-            companyName: row.company?.name ?? "Target Company",
-            roleTitle: row.jobRole.title,
+            companyName: row.company?.name ?? "Resume-only practice (no company)",
+            roleTitle: row.jobRole?.title ?? "Project and technology discussion (no target role)",
             questionCategory: activeTurn.questionCategory,
             questionPrompt: activeTurn.promptDisplayed,
             expectedAnswerSummary:
@@ -1187,8 +1190,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
 
         const phrasedFollowUp = await safePhrasePrompt(
           {
-            companyName: row.company?.name ?? "Target Company",
-            roleTitle: row.jobRole.title,
+            companyName: row.company?.name ?? "Resume-only practice (no company)",
+            roleTitle: row.jobRole?.title ?? "Project and technology discussion (no target role)",
             questionCategory: currentItem.questionCategory,
             promptKind: nextKind,
             basePrompt: baseFollowUpPrompt,
@@ -1340,8 +1343,8 @@ export function createInterviewSessionService(deps: InterviewSessionDeps = {}) {
 
       const phrasedNext = await safePhrasePrompt(
         {
-          companyName: row.company?.name ?? "Target Company",
-          roleTitle: row.jobRole.title,
+          companyName: row.company?.name ?? "Resume-only practice (no company)",
+          roleTitle: row.jobRole?.title ?? "Project and technology discussion (no target role)",
           questionCategory: nextItem.questionCategory,
           promptKind: "PRIMARY_QUESTION",
           basePrompt: nextItem.prompt,

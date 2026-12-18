@@ -21,9 +21,12 @@ import {
 import { CompanyIntelligenceSection } from "./features/company-intelligence/CompanyIntelligenceSection";
 import { InterviewSessionSection } from "./features/interview/InterviewSessionSection";
 import { ResumeSection } from "./features/resumes/ResumeSection";
+import { AppIcon } from "./components/AppIcon";
+import { WelcomePanel } from "./components/WelcomePanel";
 import { API_BASE_URL, ApiClientError, apiFetch } from "./lib/apiClient";
 
 type ActiveTab =
+  | "overview"
   | "diagnostics"
   | "auth"
   | "candidate"
@@ -41,13 +44,13 @@ const CONSENT_TYPES: ConsentType[] = [
 function StatusBadge({ status }: { status: string }) {
   const styles =
     status === "healthy" || status === "ADMIN" || status === "ACTIVE"
-      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
       : status === "degraded" || status === "REVIEWER"
-        ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-        : "bg-sky-500/15 text-sky-300 border-sky-500/30";
+        ? "bg-amber-50 text-amber-800 border-amber-200"
+        : "bg-sky-50 text-sky-800 border-sky-200";
 
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase ${styles}`}>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-medium uppercase ${styles}`}>
       {status}
     </span>
   );
@@ -55,14 +58,14 @@ function StatusBadge({ status }: { status: string }) {
 
 function DependencyRow({ name, dep }: { name: string; dep: DependencyHealth }) {
   return (
-    <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-3">
+    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3">
       <div>
-        <p className="text-sm font-medium text-slate-200">{name}</p>
-        {dep.detail && <p className="mt-0.5 text-xs text-rose-400">{dep.detail}</p>}
+        <p className="text-sm font-medium text-slate-800">{name}</p>
+        {dep.detail && <p className="mt-0.5 text-sm text-rose-700">{dep.detail}</p>}
       </div>
       <div className="flex items-center gap-3">
         {typeof dep.latencyMs === "number" && (
-          <span className="text-xs text-slate-400">{dep.latencyMs} ms</span>
+          <span className="text-sm text-slate-600">{dep.latencyMs} ms</span>
         )}
         <StatusBadge status={dep.status} />
       </div>
@@ -71,7 +74,7 @@ function DependencyRow({ name, dep }: { name: string; dep: DependencyHealth }) {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<ActiveTab>("auth");
+  const [tab, setTab] = useState<ActiveTab>("overview");
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +83,7 @@ export default function App() {
   const [echoResult, setEchoResult] = useState<InternalEchoResponse | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(false);
 
+  const [authBusy, setAuthBusy] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -244,6 +248,7 @@ export default function App() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    setAuthBusy(true);
     try {
       const path = authMode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
       const body =
@@ -252,9 +257,12 @@ export default function App() {
       const parsed = AuthSessionResponseSchema.parse(raw);
       setSession(parsed);
       setPassword("");
+      setTab(parsed.candidateProfile ? "resumes" : "auth");
       setNotice(authMode === "register" ? "Account registered and signed in." : "Signed in.");
     } catch (err) {
       handleError(err);
+    } finally {
+      setAuthBusy(false);
     }
   };
 
@@ -268,6 +276,7 @@ export default function App() {
         body: {}
       });
       setSession(null);
+      setTab("overview");
       setNotice(all ? "Logged out from all active sessions." : "Logged out.");
     } catch (err) {
       handleError(err);
@@ -463,75 +472,51 @@ export default function App() {
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-sky-700 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-800 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
       >
         Skip to main content
       </a>
-      <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-white sm:text-2xl">
-            AI Autonomous Interviewer
-          </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Resume-aware, company-grounded technical interviews with evidence-backed scoring.
-          </p>
-        </div>
-        {session && (
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span className="max-w-[14rem] truncate text-xs text-slate-300">{session.user.email}</span>
-            <StatusBadge status={session.user.role} />
-            <button
-              onClick={() => void handleLogout(false)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
-            >
-              Logout
-            </button>
+      <div className="min-h-screen">
+      <header className="border-b border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
+          <button type="button" onClick={() => setTab("overview")} className="flex min-w-0 items-center gap-3 text-left" aria-label="AI Autonomous Interviewer home">
+            <span className="rounded-xl bg-emerald-900 p-2.5 text-white"><AppIcon name="spark" className="h-6 w-6" /></span>
+            <div><h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">AI Autonomous Interviewer</h1><p className="mt-0.5 text-xs tracking-wide text-slate-500">A space to prepare for what’s next.</p></div>
+          </button>
+          <div className="flex items-center gap-3">
+            {session ? <>
+              <button aria-label="My profile" onClick={() => setTab("candidate")} className="secondary-button !px-3 !py-2"><AppIcon name="user" className="h-4 w-4" /><span className="hidden sm:inline">My profile</span></button>
+              <button onClick={() => void handleLogout(false)} className="text-sm font-medium text-slate-600 hover:text-slate-900">Sign out</button>
+            </> : <button onClick={() => setTab("auth")} className="secondary-button !px-4 !py-2">Sign In<AppIcon name="arrow" className="h-4 w-4" /></button>}
           </div>
-        )}
-      </header>
-
-      <nav aria-label="Primary" className="mb-6 overflow-x-auto border-b border-slate-800 pb-3">
-        <div className="flex min-w-max flex-wrap gap-2">
-          {(
-            [
-              ["auth", "Auth & Sessions"],
-              ["candidate", "Candidate Profile & Consents"],
-              ["resumes", "Resumes & Analysis"],
-              ["company-prep", "Company Interview Prep"],
-              ["live-interview", "Live Interview"],
-              ["admin", "Admin & Audit"],
-              ["diagnostics", "System Diagnostics"]
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              aria-current={tab === id ? "page" : undefined}
-              className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
-                tab === id
-                  ? "bg-sky-700 text-white"
-                  : "bg-slate-900 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
         </div>
+      </header>
+      <div className="mx-auto max-w-7xl px-5 pb-8 pt-5 sm:px-8 sm:pt-6">
+      <nav aria-label="Primary" className="mb-7 flex flex-wrap gap-1.5 sm:mb-8">
+        {([
+          ["overview", "Overview", "home"],
+          ["resumes", "My resume", "resume"],
+          ["live-interview", "Interview practice", "practice"],
+          ["company-prep", "Company prep", "company"]
+        ] as const).map(([id, label, icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined} className={`nav-item ${tab === id ? "nav-item-active" : ""}`}><AppIcon name={icon} className="h-4 w-4 shrink-0" />{label}</button>)}
       </nav>
-
+      <main id="main-content" tabIndex={-1} className="min-w-0 outline-none">
+      {tab === "overview" && <WelcomePanel signedIn={Boolean(session)} onStart={() => setTab(session ? "resumes" : "auth")} onPractice={() => setTab("live-interview")} />}
+      {tab !== "overview" && tab !== "resumes" && <div className="mb-7">
+        <p className="eyebrow">{tab === "auth" || tab === "candidate" ? "Your account" : tab === "admin" || tab === "diagnostics" ? "Workspace tools" : "Your preparation workspace"}</p>
+        <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">{{ auth: session ? "Account & sessions" : "A better answer starts here.", candidate: "Profile & privacy", resumes: "Your experience, in focus.", "company-prep": "Prepare for a specific company.", "live-interview": "Make room for practice.", admin: "Administration", diagnostics: "Service health" }[tab]}</h2>
+      </div>}
       {error && (
         <div
           role="alert"
-          className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/40 p-3.5 text-sm text-rose-200"
+          className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800"
         >
           <span>{error}</span>
           <button
             type="button"
             aria-label="Dismiss error"
             onClick={() => setError(null)}
-            className="rounded px-1 text-rose-300 hover:text-white"
+            className="rounded px-1 text-rose-700 hover:text-slate-900"
           >
             ×
           </button>
@@ -540,14 +525,14 @@ export default function App() {
       {notice && (
         <div
           role="status"
-          className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-950/40 p-3.5 text-sm text-emerald-200"
+          className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800"
         >
           <span>{notice}</span>
           <button
             type="button"
             aria-label="Dismiss notice"
             onClick={() => setNotice(null)}
-            className="rounded px-1 text-emerald-300 hover:text-white"
+            className="rounded px-1 text-emerald-800 hover:text-slate-900"
           >
             ×
           </button>
@@ -557,16 +542,24 @@ export default function App() {
       {tab === "auth" && (
         <section className="space-y-6">
           {!session ? (
+            <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
+            <div className="hidden rounded-2xl bg-[#eaf2ed] p-7 sm:p-10 lg:block">
+              <span className="inline-flex rounded-xl bg-white p-3 text-emerald-800"><AppIcon name="resume" className="h-7 w-7" /></span>
+              <h3 className="mt-6 max-w-sm text-3xl font-semibold leading-tight tracking-tight text-slate-900">Start with the work<br />you already know.</h3>
+              <p className="mt-4 max-w-sm text-base leading-7 text-slate-600">Your projects give you something to talk about. We help you practise explaining the decisions, technologies, and ideas behind them.</p>
+              <ol className="mt-8 space-y-5">{["Upload and review your resume", "Practise questions about your experience", "Learn from your interview feedback"].map((label, index) => <li key={label} className="flex items-center gap-3 text-sm text-slate-700"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-emerald-900/15 text-xs font-bold text-emerald-800">{index + 1}</span>{label}</li>)}</ol>
+            </div>
             <form
               onSubmit={(e) => void handleAuthSubmit(e)}
-              className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-6"
+              className="space-y-5 rounded-2xl border border-slate-200 bg-white p-7 sm:p-10"
             >
+              <div><h3 className="text-xl font-semibold text-slate-900">{authMode === "login" ? "Welcome back" : "Create your account"}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{authMode === "login" ? "Sign in to continue your interview preparation." : "Keep your resume and interview practice in one place."}</p></div>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setAuthMode("login")}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                    authMode === "login" ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-300"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    authMode === "login" ? "bg-emerald-800 text-white" : "bg-slate-100 text-slate-700"
                   }`}
                 >
                   Login
@@ -574,8 +567,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAuthMode("register")}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                    authMode === "register" ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-300"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    authMode === "register" ? "bg-emerald-800 text-white" : "bg-slate-100 text-slate-700"
                   }`}
                 >
                   Register Candidate
@@ -584,83 +577,89 @@ export default function App() {
 
               {authMode === "register" && (
                 <div>
-                  <label htmlFor="auth-full-name" className="mb-1 block text-xs text-slate-400">Full Name</label>
+                  <label htmlFor="auth-full-name" className="mb-1 block text-sm text-slate-600">Full Name</label>
                   <input
                     id="auth-full-name"
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                   />
                 </div>
               )}
 
               <div>
-                <label htmlFor="auth-email" className="mb-1 block text-xs text-slate-400">Email</label>
+                <label htmlFor="auth-email" className="mb-1 block text-sm text-slate-600">Email</label>
                 <input
                   id="auth-email"
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                 />
               </div>
 
               <div>
-                <label htmlFor="auth-password" className="mb-1 block text-xs text-slate-400">
-                  Password (min 8 chars, upper, lower, digit)
+                <label htmlFor="auth-password" className="mb-1 block text-sm text-slate-600">
+                  Password
                 </label>
                 <input
                   id="auth-password"
                   type="password"
+                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                  minLength={8}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                 />
               </div>
 
+              {authMode === "register" && <p className="text-xs leading-5 text-slate-500">Use at least 8 characters, including uppercase and lowercase letters and a number.</p>}
               <button
                 type="submit"
-                className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
+                disabled={authBusy}
+                className="primary-button w-full justify-center disabled:opacity-60"
               >
-                {authMode === "register" ? "Create Account" : "Sign In"}
+                {authBusy ? "Please wait…" : authMode === "register" ? "Create Account" : "Sign In"}
               </button>
             </form>
+            </div>
           ) : (
-            <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-white">Active Sessions</h2>
-                  <p className="text-xs text-slate-400">
-                    Token rotation & reuse protection enabled via HTTP-only cookie.
+                  <h2 className="text-sm font-semibold text-slate-900">Active Sessions</h2>
+                  <p className="text-sm text-slate-600">
+                    Manage the devices where you are signed in.
                   </p>
                 </div>
                 <button
                   onClick={() => void handleLogout(true)}
-                  className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs text-rose-200 hover:bg-rose-900/50"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-sm text-rose-800 hover:bg-rose-100"
                 >
                   Revoke All Sessions
                 </button>
               </div>
               <div className="space-y-2">
                 {activeSessions.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-slate-800 px-3.5 py-4 text-xs text-slate-400">
-                    No active sessions. Sign in again to create a refresh session.
+                  <p className="rounded-lg border border-dashed border-slate-200 px-3.5 py-4 text-sm text-slate-600">
+                    No active sessions to show.
                   </p>
                 )}
                 {activeSessions.map((s) => (
                   <div
                     key={s.id}
-                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs"
+                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
                   >
                     <div>
-                      <p className="font-mono text-slate-300">{s.id}</p>
-                      <p className="text-slate-400">{s.userAgent ?? "Unknown client"}</p>
+                      <p className="break-all font-mono text-xs text-slate-600">{s.id}</p>
+                      <p className="text-slate-600">{s.userAgent ?? "Unknown client"}</p>
                     </div>
-                    <span className="text-slate-400">
+                    <span className="text-slate-600">
                       Expires {new Date(s.expiresAt).toLocaleDateString()}
                     </span>
                   </div>
@@ -674,30 +673,28 @@ export default function App() {
       {tab === "candidate" && (
         <section className="space-y-6">
           {!session || !profile ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
-              Sign in as a candidate to manage your profile and privacy consents.
-            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center sm:py-16"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800"><AppIcon name="practice" className="h-7 w-7" /></span><h3 className="mt-5 text-xl font-semibold text-slate-900">Keep your profile up to date</h3><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">Sign in as a candidate to manage your profile and privacy consents.</p><button onClick={() => setTab("auth")} className="primary-button mt-6">Sign in to get started<AppIcon name="arrow" /></button></div>
           ) : (
             <>
               <form
                 onSubmit={(e) => void handleProfileSave(e)}
-                className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-6"
+                className="space-y-4 rounded-xl border border-slate-200 bg-white p-6"
               >
-                <h2 className="text-sm font-semibold text-white">Candidate Profile</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Candidate Profile</h2>
                 <div>
-                  <label htmlFor="profile-full-name" className="mb-1 block text-xs text-slate-400">Full Name</label>
+                  <label htmlFor="profile-full-name" className="mb-1 block text-sm text-slate-600">Full Name</label>
                   <input
                     id="profile-full-name"
                     type="text"
                     required
                     value={editFullName}
                     onChange={(e) => setEditFullName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="profile-years" className="mb-1 block text-xs text-slate-400">Years Experience</label>
+                    <label htmlFor="profile-years" className="mb-1 block text-sm text-slate-600">Years Experience</label>
                     <input
                       id="profile-years"
                       type="number"
@@ -706,11 +703,11 @@ export default function App() {
                       max="70"
                       value={editYearsExp}
                       onChange={(e) => setEditYearsExp(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                     />
                   </div>
                   <div>
-                    <label htmlFor="profile-target-roles" className="mb-1 block text-xs text-slate-400">
+                    <label htmlFor="profile-target-roles" className="mb-1 block text-sm text-slate-600">
                       Target Roles (comma-separated)
                     </label>
                     <input
@@ -719,21 +716,21 @@ export default function App() {
                       value={editTargetRoles}
                       onChange={(e) => setEditTargetRoles(e.target.value)}
                       placeholder="Backend Engineer, Systems Engineer"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
+                  className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
                 >
                   Save Profile
                 </button>
               </form>
 
-              <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-                <h2 className="text-sm font-semibold text-white">Privacy & Consent Records</h2>
-                <p className="text-xs text-slate-400">
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="text-sm font-semibold text-slate-900">Privacy & Consent Records</h2>
+                <p className="text-sm text-slate-600">
                   Voice interviews use your browser’s speech provider and save submitted transcripts as interview answers. Microphone streaming and transcript retention require your consent.
                 </p>
                 {CONSENT_TYPES.map((type) => {
@@ -742,11 +739,11 @@ export default function App() {
                   return (
                     <div
                       key={type}
-                      className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3"
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-4"
                     >
                       <div>
-                        <p className="text-xs font-semibold text-slate-200">{type}</p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-sm font-semibold text-slate-800">{{ DATA_PROCESSING: "Resume and answer processing", TRANSCRIPT_RETENTION: "Save interview transcripts", MICROPHONE_STREAMING: "Use microphone for voice practice" }[type]}</p>
+                        <p className="text-sm text-slate-600">
                           {latest
                             ? `${latest.granted ? "Granted" : "Revoked"} on ${new Date(latest.grantedAt).toLocaleString()}`
                             : "Not yet recorded"}
@@ -755,20 +752,20 @@ export default function App() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => void handleConsentToggle(type, true)}
-                          className={`rounded px-3 py-1 text-xs ${
+                          className={`rounded px-3 py-1 text-sm ${
                             granted
                               ? "bg-emerald-700 text-white"
-                              : "border border-slate-700 bg-slate-800 text-slate-300"
+                              : "border border-slate-300 bg-slate-100 text-slate-700"
                           }`}
                         >
                           Grant
                         </button>
                         <button
                           onClick={() => void handleConsentToggle(type, false)}
-                          className={`rounded px-3 py-1 text-xs ${
+                          className={`rounded px-3 py-1 text-sm ${
                             latest && !granted
                               ? "bg-rose-700 text-white"
-                              : "border border-slate-700 bg-slate-800 text-slate-300"
+                              : "border border-slate-300 bg-slate-100 text-slate-700"
                           }`}
                         >
                           Revoke
@@ -778,7 +775,7 @@ export default function App() {
                   );
                 })}
                 {consents.length > 0 && (
-                  <p className="pt-1 text-xs text-slate-400">
+                  <p className="pt-1 text-sm text-slate-600">
                     Total recorded consent events: {consents.length}
                   </p>
                 )}
@@ -790,9 +787,7 @@ export default function App() {
 
       {tab === "resumes" && (
         !session || !profile ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
-            Sign in as a candidate to upload and review your resumes.
-          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center sm:py-16"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800"><AppIcon name="resume" className="h-7 w-7" /></span><h3 className="mt-5 text-xl font-semibold text-slate-900">Bring your projects into the conversation</h3><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">Sign in as a candidate to upload and review your resumes.</p><button onClick={() => setTab("auth")} className="primary-button mt-6">Sign in to get started<AppIcon name="arrow" /></button></div>
         ) : (
           <ResumeSection
             resumes={resumes}
@@ -802,15 +797,14 @@ export default function App() {
             onSelect={(id) => void handleSelectResume(id)}
             onReparse={(id) => void handleReparseResume(id)}
             onDelete={(id) => void handleDeleteResume(id)}
+            onStartPractice={() => setTab("live-interview")}
           />
         )
       )}
 
       {tab === "company-prep" && (
         !session ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
-            Please sign in first to configure company-specific question sets.
-          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center sm:py-16"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800"><AppIcon name="practice" className="h-7 w-7" /></span><h3 className="mt-5 text-xl font-semibold text-slate-900">Add a company to your preparation</h3><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">Please sign in first to configure company-specific question sets.</p><button onClick={() => setTab("auth")} className="primary-button mt-6">Sign in to get started<AppIcon name="arrow" /></button></div>
         ) : (
           <CompanyIntelligenceSection
             session={session}
@@ -824,9 +818,7 @@ export default function App() {
 
       {tab === "live-interview" && (
         !session ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
-            Please sign in first to start or recover an interview session.
-          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center sm:py-16"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800"><AppIcon name="practice" className="h-7 w-7" /></span><h3 className="mt-5 text-xl font-semibold text-slate-900">Your next interview starts with practice</h3><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">Please sign in first to start or recover an interview session.</p><button onClick={() => setTab("auth")} className="primary-button mt-6">Sign in to get started<AppIcon name="arrow" /></button></div>
         ) : (
           <InterviewSessionSection
             session={session}
@@ -835,6 +827,7 @@ export default function App() {
             onError={handleError}
             onNotice={setNotice}
             onManageVoiceConsent={() => setTab("candidate")}
+            preferredResumeId={selectedResume?.id}
           />
         )
       )}
@@ -842,27 +835,27 @@ export default function App() {
       {tab === "admin" && (
         <section className="space-y-6">
           {!session || session.user.role !== "ADMIN" ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
               Admin role required to access user management, system configuration, and audit logs.
             </div>
           ) : (
             <>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-                <h2 className="mb-3 text-sm font-semibold text-white">Users & RBAC</h2>
+              <div className="rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="mb-3 text-sm font-semibold text-slate-900">Users & RBAC</h2>
                 <div className="space-y-2">
                   {adminUsers.length === 0 && (
-                    <p className="rounded-lg border border-dashed border-slate-800 px-3.5 py-4 text-xs text-slate-400">
+                    <p className="rounded-lg border border-dashed border-slate-200 px-3.5 py-4 text-sm text-slate-600">
                       No users loaded. Refresh after signing in as an administrator.
                     </p>
                   )}
                   {adminUsers.map((u) => (
                     <div
                       key={u.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
                     >
                       <div>
-                        <p className="font-medium text-slate-200">{u.email}</p>
-                        <p className="text-slate-400">{u.id}</p>
+                        <p className="font-medium text-slate-800">{u.email}</p>
+                        <p className="text-slate-600">{u.id}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <select
@@ -871,7 +864,7 @@ export default function App() {
                           onChange={(e) =>
                             void handleAdminRoleChange(u.id, e.target.value as UserRole)
                           }
-                          className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
+                          className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-sm text-slate-800"
                         >
                           <option value="CANDIDATE">CANDIDATE</option>
                           <option value="REVIEWER">REVIEWER</option>
@@ -879,10 +872,10 @@ export default function App() {
                         </select>
                         <button
                           onClick={() => void handleAdminStatusToggle(u.id, !u.isActive)}
-                          className={`rounded px-2.5 py-1 text-xs ${
+                          className={`rounded px-2.5 py-1 text-sm ${
                             u.isActive
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-rose-500/20 text-rose-300"
+                              ? "bg-emerald-50 text-emerald-800"
+                              : "bg-rose-50 text-rose-700"
                           }`}
                         >
                           {u.isActive ? "Active" : "Disabled"}
@@ -893,8 +886,8 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-                <h2 className="mb-3 text-sm font-semibold text-white">
+              <div className="rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="mb-3 text-sm font-semibold text-slate-900">
                   Recent Audit Logs ({auditLogs.length})
                 </h2>
                 <div
@@ -903,22 +896,22 @@ export default function App() {
                   aria-label="Recent audit logs"
                 >
                   {auditLogs.length === 0 && (
-                    <p className="rounded-lg border border-dashed border-slate-800 px-3.5 py-4 text-xs text-slate-400">
+                    <p className="rounded-lg border border-dashed border-slate-200 px-3.5 py-4 text-sm text-slate-600">
                       No audit events recorded yet.
                     </p>
                   )}
                   {auditLogs.map((log) => (
                     <div
                       key={log.id}
-                      className="rounded border border-slate-800 bg-slate-950/60 p-2.5 text-xs"
+                      className="rounded border border-slate-200 bg-slate-50 p-2.5 text-sm"
                     >
-                      <div className="flex justify-between text-slate-300">
+                      <div className="flex justify-between text-slate-700">
                         <span className="font-semibold">{log.action}</span>
-                        <span className="text-slate-400">
+                        <span className="text-slate-600">
                           {new Date(log.createdAt).toLocaleString()}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-slate-400">
+                      <p className="mt-0.5 text-slate-600">
                         {log.resourceType} {log.resourceId ?? ""}
                       </p>
                     </div>
@@ -926,11 +919,11 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-                <h2 className="mb-2 text-sm font-semibold text-white">
+              <div className="rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="mb-2 text-sm font-semibold text-slate-900">
                   System Config Entries ({systemConfigs.length})
                 </h2>
-                <pre className="overflow-x-auto rounded bg-slate-950 p-3 text-xs text-slate-300">
+                <pre className="overflow-x-auto rounded bg-white p-3 text-sm text-slate-700">
                   {JSON.stringify(systemConfigs, null, 2)}
                 </pre>
               </div>
@@ -945,7 +938,7 @@ export default function App() {
             <button
               onClick={() => void fetchHealth()}
               disabled={loadingHealth}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+              className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {loadingHealth ? "Checking..." : "Refresh Health"}
             </button>
@@ -954,13 +947,13 @@ export default function App() {
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-sm text-slate-400"
+              className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600"
             >
               Checking dependency health…
             </div>
           )}
           {!loadingHealth && !health && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-sm text-slate-400">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
               Health data is unavailable. Refresh to retry against the API.
             </div>
           )}
@@ -978,25 +971,25 @@ export default function App() {
               )}
             </div>
           )}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-medium text-slate-200">
+                <h2 className="text-sm font-medium text-slate-800">
                   Signed Node ↔ Python AI Service Bridge Check
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-sm text-slate-600">
                   Verifies HMAC-SHA256 authenticated internal communication.
                 </p>
               </div>
               <button
                 onClick={() => void testAiBridge()}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-slate-300 bg-slate-100 px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-200"
               >
                 Test AI Ping
               </button>
             </div>
             {echoResult && (
-              <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-3 text-xs text-emerald-300">
+              <pre className="mt-4 overflow-x-auto rounded-lg bg-white p-3 text-sm text-emerald-800">
                 {JSON.stringify(echoResult, null, 2)}
               </pre>
             )}
@@ -1004,6 +997,17 @@ export default function App() {
         </section>
       )}
       </main>
+      <footer className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-600">
+        <p>AI Autonomous Interviewer <span className="mx-2 text-slate-600">/</span> Built around your experience.</p>
+        <details className="relative"><summary className="cursor-pointer rounded px-2 py-2 font-medium text-slate-600 hover:text-slate-900">Account & tools</summary><div className="absolute bottom-full right-0 z-20 mb-2 min-w-52 space-y-1 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+          <button className="tool-menu-item" onClick={() => setTab("auth")}>{session ? "Account & sessions" : "Sign in / Create account"}</button>
+          {session && <button className="tool-menu-item" onClick={() => setTab("candidate")}>Profile & privacy</button>}
+          {session?.user.role === "ADMIN" && <button className="tool-menu-item" onClick={() => setTab("admin")}>Admin & Audit</button>}
+          <button className="tool-menu-item" onClick={() => setTab("diagnostics")}>System Diagnostics</button>
+        </div></details>
+      </footer>
+      </div>
+      </div>
     </>
   );
 }

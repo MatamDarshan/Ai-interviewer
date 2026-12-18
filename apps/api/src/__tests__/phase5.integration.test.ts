@@ -233,6 +233,41 @@ describe("Phase 5 live end-to-end interview lifecycle, deterministic engine, res
     await prisma.$disconnect();
   });
 
+  it("runs a resume-only plan without company or role, retaining ownership, recovery and evaluated feedback", async () => {
+    const payload = { mode: "RESUME", resumeId: resumeAId, targetQuestionCount: 3, targetDurationSec: 600, maxFollowUpsPerQuestion: 0 };
+    const denied = await request(app).post("/api/v1/interviews/sessions").set("authorization", `Bearer ${candBToken}`).send(payload);
+    expect(denied.status).toBe(403);
+    const created = await request(app).post("/api/v1/interviews/sessions").set("authorization", `Bearer ${candAToken}`).send(payload);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body).toMatchObject({ mode: "RESUME", company: null, role: null, companyId: null, jobRoleId: null, targetQuestionCount: 3 });
+    const plan = await prisma.companyQuestionSet.findUniqueOrThrow({ where: { id: created.body.questionSetId }, include: { items: true } });
+    expect(plan.companyId).toBeNull();
+    expect(plan.items.every((item) => item.resumeClaimId && item.resumeEvidenceExcerpt && item.sourceClassification === "RESUME_PROJECT_QUESTION")).toBe(true);
+    expect(plan.items[0]!.prompt).toContain("PostgreSQL outbox relay");
+    expect(plan.mandatoryTopics).toEqual(["resume-projects", "resume-technologies"]);
+    const sessionId = created.body.id as string;
+    const started = await request(app).post(`/api/v1/interviews/sessions/${sessionId}/start`).set("authorization", `Bearer ${candAToken}`).send({});
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
+    let current = started.body;
+    for (let index = 0; index < 3; index++) {
+      const answered = await request(app).post(`/api/v1/interviews/sessions/${sessionId}/answers`).set("authorization", `Bearer ${candAToken}`).send({
+        turnId: current.turns.find((turn: { turnIndex: number }) => turn.turnIndex === current.currentTurnIndex).id,
+        idempotencyKey: `resume-mode-${runId}-${index}`, answerText: "I implemented the PostgreSQL outbox relay in TypeScript. The transaction writes the event and business data atomically. My worker uses SELECT FOR UPDATE SKIP LOCKED, idempotency keys, bounded exponential backoff and a dead-letter queue. I tested duplicate deliveries and transaction rollback. Redis would be faster but required a separate durability mechanism. I measured p99 latency and queue depth to check the trade-off."
+      });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      current = answered.body.session;
+    }
+    const recovered = await request(app).get(`/api/v1/interviews/sessions/${sessionId}`).set("authorization", `Bearer ${candAToken}`);
+    expect(recovered.status).toBe(200);
+    expect(recovered.body.mode).toBe("RESUME");
+    expect(recovered.body.turns.filter((turn: { candidateAnswerText: string | null }) => turn.candidateAnswerText)).toHaveLength(3);
+    expect(recovered.body.turns.every((turn: { evaluationProvider: string | null }) => turn.evaluationProvider)).toBe(true);
+    expect(recovered.body.report).toBeTruthy();
+    expect(recovered.body.report.providerUsed).toBeTruthy();
+    const blockedRead = await request(app).get(`/api/v1/interviews/sessions/${sessionId}`).set("authorization", `Bearer ${candBToken}`);
+    expect(blockedRead.status).toBe(403);
+  });
+
   it("orchestrates full session lifecycle, deterministic transitions, refresh recovery, duplicate prevention, extensions, incomplete vs completed reports, ownership isolation, and evaluator failure resilience", async () => {
     // 1. Create & Prepare Session #1 (short budget to test dynamic mandatory extension & completion)
     const createRes = await request(app)

@@ -13,7 +13,7 @@ interface VoiceInterviewControlsProps {
   onTranscript: (turnId: string, text: string, autoSubmit: boolean) => void;
 }
 
-const buttonStyle = "rounded-md border border-slate-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50";
+const buttonStyle = "rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function VoiceInterviewControls(props: VoiceInterviewControlsProps) {
   const { turnId, prompt, requiresCode, busy, checkVoiceAccess, onManageConsent } = props;
@@ -150,22 +150,25 @@ export function VoiceInterviewControls(props: VoiceInterviewControlsProps) {
   const active = phase === "speaking" || phase === "checking" || phase === "listening";
 
   return (
-    <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-950/70 p-3 text-xs text-slate-300">
-      <h3 className="font-semibold text-white">Voice interview</h3>
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold text-slate-800">Prefer to answer out loud?</h3>
+        {enabled && <span className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800"><span className={`h-1.5 w-1.5 rounded-full bg-emerald-600 ${phase === "listening" ? "animate-pulse" : ""}`} />Voice mode on</span>}
+      </div>
       {!available ? (
-        <p>Voice mode needs a secure page and browser support for speech recognition and playback.</p>
+        <p>Voice is unavailable in this browser. You can keep practicing by typing your answer above. Voice needs a secure page and browser support for speech recognition and playback.</p>
       ) : allowed === false ? (
         <div className="flex flex-wrap items-center gap-2">
-          <p>Grant microphone streaming and transcript retention consent to start voice mode.</p>
-          <button type="button" className={buttonStyle} onClick={onManageConsent}>Manage consent</button>
+          <p>To practice with voice, first allow microphone streaming and transcript retention in your consent settings.</p>
+          <button type="button" className={buttonStyle} onClick={onManageConsent}>Open voice consent settings</button>
         </div>
       ) : (
         <>
-          {!enabled && <p>Your browser may send audio to its speech provider. The interview stores the resulting answer text.</p>}
+          {!enabled && <p>Hear each question and speak your answer. {requiresCode ? "Your spoken answer becomes a draft to submit with your program." : "Pausing submits your answer automatically."} Your browser may send audio to its speech provider; the interview stores your answer as text.</p>}
           <div className="flex flex-wrap items-center gap-2">
             {!enabled ? (
-              <button type="button" disabled={busy || !allowed} className={buttonStyle} onClick={() => startVoice(true)}>
-                Start voice mode
+              <button type="button" disabled={busy || !allowed} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50" onClick={() => startVoice(true)}>
+                Use voice mode
               </button>
             ) : (
               <>
@@ -182,14 +185,14 @@ export function VoiceInterviewControls(props: VoiceInterviewControlsProps) {
               </>
             )}
           </div>
-          <p role="status">
+          <p role="status" className="text-sm text-emerald-800">
             {busy && enabled ? "Processing answer…" :
               phase === "speaking" ? "Reading the question…" :
               phase === "checking" || allowed === null ? (message || "Checking microphone consent…") :
               phase === "listening" ? "Listening. Pause to submit your answer, or select Finish speaking." : message}
           </p>
           {enabled && transcript && (
-            <p className="max-h-32 overflow-auto whitespace-pre-wrap text-sky-200" aria-label="Live transcript">{transcript}</p>
+            <p className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-3 text-slate-700" aria-label="Live transcript">{transcript}</p>
           )}
         </>
       )}

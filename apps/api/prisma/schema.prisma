@@ -533,7 +533,7 @@ model CompanyReportedQuestion {
 
 model CompanyQuestionSet {
   id                   String            @id @default(uuid()) @db.Uuid
-  companyId            String            @map("company_id") @db.Uuid
+  companyId            String?           @map("company_id") @db.Uuid
   jobRoleId            String?           @map("job_role_id") @db.Uuid
   resumeId             String            @map("resume_id") @db.Uuid
   createdByUserId      String            @map("created_by_user_id") @db.Uuid
@@ -549,7 +549,7 @@ model CompanyQuestionSet {
   createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company           Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company           Company?                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
   jobRole           JobRole?                 @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
   resume            Resume                   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
   items             CompanyQuestionSetItem[]
@@ -604,7 +604,7 @@ model InterviewSession {
   candidateId             String         @map("candidate_id") @db.Uuid
   resumeId                String         @map("resume_id") @db.Uuid
   companyId               String?        @map("company_id") @db.Uuid
-  jobRoleId               String         @map("job_role_id") @db.Uuid
+  jobRoleId               String?        @map("job_role_id") @db.Uuid
   questionSetId           String?        @map("question_set_id") @db.Uuid
   status                  SessionStatus  @default(CREATED)
   customJobDescription    String?        @map("custom_job_description") @db.Text
@@ -634,7 +634,7 @@ model InterviewSession {
   candidate   CandidateProfile      @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   resume      Resume                @relation(fields: [resumeId], references: [id], onDelete: Restrict)
   company     Company?              @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  jobRole     JobRole               @relation(fields: [jobRoleId], references: [id], onDelete: Restrict)
+  jobRole     JobRole?              @relation(fields: [jobRoleId], references: [id], onDelete: Restrict)
   questionSet CompanyQuestionSet?   @relation(fields: [questionSetId], references: [id], onDelete: SetNull)
   consents    CandidateConsent[]
   turns       InterviewTurn[]

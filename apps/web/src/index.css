@@ -3,16 +3,27 @@
 @tailwind utilities;
 
 @layer base {
-  html {
-    color-scheme: dark;
-  }
-
-  body {
-    @apply bg-slate-950 text-slate-100 antialiased;
-  }
-
-  :focus-visible {
-    outline: 2px solid theme("colors.sky.400");
-    outline-offset: 2px;
-  }
+  html { color-scheme: light; }
+  body { @apply m-0 bg-[#f7f8fa] font-sans text-slate-800 antialiased; }
+  button, input, select, textarea, a, summary { -webkit-tap-highlight-color: transparent; }
+  button:disabled { @apply cursor-not-allowed; }
+  input:not([type="checkbox"]):not([type="file"]), select, textarea { @apply min-h-11; }
+  input[type="file"] { max-width: 100%; }
+  :focus-visible { outline: 3px solid #059669; outline-offset: 3px; }
+  ::selection { background: #c9e5d6; color: #173f31; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition-duration: 0ms !important; } }
 }
+
+@layer components {
+  .primary-button { @apply inline-flex min-h-11 items-center gap-2.5 rounded-lg bg-emerald-900 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800; }
+  .secondary-button { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-5 py-3 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-white; }
+  .nav-item { @apply inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 sm:px-4; }
+  .nav-item-active { @apply bg-white text-emerald-900 shadow-sm ring-1 ring-slate-200 hover:bg-white; }
+  .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-800; }
+  .tool-menu-item { @apply block w-full rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50; }
+  .topic-chip { @apply rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600; }
+  .journey-node { @apply relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-white text-xs font-bold text-emerald-800; }
+}
+.welcome-hero { background: radial-gradient(ellipse at 95% 5%, #dcece1 0, transparent 55%), linear-gradient(120deg, #edf4ef, #f3f6f2); }
+.journey-track { position: relative; }
+.journey-track::before { content: ""; position: absolute; left: 13px; top: 12px; bottom: 25px; border-left: 1px dashed #b8d2c3; }
