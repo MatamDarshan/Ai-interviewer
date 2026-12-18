@@ -107,6 +107,18 @@ test.describe("accessible application shell", () => {
 });
 
 test.describe("candidate interview journey", () => {
+  test("opens local voice practice without a typed answer or transcript", async ({ page }) => {
+    await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
+    await page.getByRole("button", { name: "Interview practice" }).click();
+    await page.getByRole("button", { name: "Local voice", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Local voice interview" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start local voice interview" })).toBeEnabled();
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByLabel("Live transcript")).toHaveCount(0);
+    await page.getByRole("button", { name: "Text and coding" }).click();
+    await expect(page.getByLabel("Choose your resume")).toBeVisible();
+  });
+
   test("starts a company-grounded interview and records an evaluated answer", async ({
     page
   }) => {

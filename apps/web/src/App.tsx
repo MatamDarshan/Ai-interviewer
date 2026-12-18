@@ -20,6 +20,7 @@ import {
 } from "@interviewer/shared-contracts";
 import { CompanyIntelligenceSection } from "./features/company-intelligence/CompanyIntelligenceSection";
 import { InterviewSessionSection } from "./features/interview/InterviewSessionSection";
+import { LocalVoiceInterview } from "./features/interview/LocalVoiceInterview";
 import { ResumeSection } from "./features/resumes/ResumeSection";
 import { AppIcon } from "./components/AppIcon";
 import { WelcomePanel } from "./components/WelcomePanel";
@@ -75,6 +76,7 @@ function DependencyRow({ name, dep }: { name: string; dep: DependencyHealth }) {
 
 export default function App() {
   const [tab, setTab] = useState<ActiveTab>("overview");
+  const [interviewChannel, setInterviewChannel] = useState<"text" | "voice">("text");
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -731,7 +733,7 @@ export default function App() {
               <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6">
                 <h2 className="text-sm font-semibold text-slate-900">Privacy & Consent Records</h2>
                 <p className="text-sm text-slate-600">
-                  Voice interviews use your browser’s speech provider and save submitted transcripts as interview answers. Microphone streaming and transcript retention require your consent.
+                  Local voice interviews require microphone permission. The local model processes the audio in memory, and the voice session clears when it ends.
                 </p>
                 {CONSENT_TYPES.map((type) => {
                   const latest = latestConsents[type];
@@ -820,15 +822,25 @@ export default function App() {
         !session ? (
           <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center sm:py-16"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800"><AppIcon name="practice" className="h-7 w-7" /></span><h3 className="mt-5 text-xl font-semibold text-slate-900">Your next interview starts with practice</h3><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">Please sign in first to start or recover an interview session.</p><button onClick={() => setTab("auth")} className="primary-button mt-6">Sign in to get started<AppIcon name="arrow" /></button></div>
         ) : (
-          <InterviewSessionSection
+          <div className="space-y-5">
+            {session.candidateProfile && <div role="group" aria-label="Interview mode" className="flex flex-wrap gap-2">
+              <button type="button" className="rounded-lg border border-slate-300 px-4 py-2 aria-pressed:bg-emerald-100" aria-pressed={interviewChannel === "text"} onClick={() => setInterviewChannel("text")}>Text and coding</button>
+              <button type="button" className="rounded-lg border border-slate-300 px-4 py-2 aria-pressed:bg-emerald-100" aria-pressed={interviewChannel === "voice"} onClick={() => setInterviewChannel("voice")}>Local voice</button>
+            </div>}
+            {session.candidateProfile && interviewChannel === "voice" ? <LocalVoiceInterview
+              key={session.user.id}
+              allowed={consents.find((consent) => consent.candidateId === session.candidateProfile?.id &&
+                consent.sessionId === null && consent.consentType === "MICROPHONE_STREAMING")?.granted === true}
+              onManageConsent={() => setTab("candidate")}
+            /> : <InterviewSessionSection
             session={session}
             onSessionRefreshed={setSession}
             resumes={resumes}
             onError={handleError}
             onNotice={setNotice}
-            onManageVoiceConsent={() => setTab("candidate")}
             preferredResumeId={selectedResume?.id}
-          />
+          />}
+          </div>
         )
       )}
 

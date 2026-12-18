@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { CodeRunnerLanguageSchema, VoiceInterviewAccessSchema, type CodeEvaluation, type CodeRunnerLanguage } from "@interviewer/shared-contracts";
+import { CodeRunnerLanguageSchema, type CodeEvaluation, type CodeRunnerLanguage } from "@interviewer/shared-contracts";
 import type {
   AuthSessionResponse,
   InterviewReportDto,
@@ -8,7 +8,6 @@ import type {
   SubmitInterviewAnswerRequest
 } from "@interviewer/shared-contracts";
 import { apiFetch } from "../../lib/apiClient";
-import { VoiceInterviewControls } from "./VoiceInterviewControls";
 
 const ACTIVE_SESSION_STORAGE_KEY = "ai_interviewer_active_session_id";
 const fieldStyle = "w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100";
@@ -46,7 +45,6 @@ interface InterviewSessionSectionProps {
   resumes: ResumeListItemDto[];
   onError: (err: unknown) => void;
   onNotice: (msg: string | null) => void;
-  onManageVoiceConsent: () => void;
   preferredResumeId?: string;
 }
 
@@ -62,7 +60,6 @@ export function InterviewSessionSection({
   resumes,
   onError,
   onNotice,
-  onManageVoiceConsent,
   preferredResumeId
 }: InterviewSessionSectionProps) {
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
@@ -88,19 +85,9 @@ export function InterviewSessionSection({
   const [liveSec, setLiveSec] = useState(0);
   const pendingSubmission = useRef<{ turnId: string; fingerprint: string; key: string } | null>(null);
   const submitting = useRef(false);
-  const voiceDraftTurn = useRef<string | null>(null);
   const codingChallenge = activeSession?.codingChallenge;
   const activeTurn = activeSession?.turns.find((turn) => turn.turnIndex === activeSession.currentTurnIndex);
-  const voiceSessionId = activeSession?.id;
   const answerDisabled = busy || !answerText.trim() || Boolean(codingChallenge && !codeSnippet.trim());
-
-  const checkVoiceAccess = useCallback(async () => {
-    if (!voiceSessionId || !session.candidateProfile) return false;
-    const result = await apiFetch<unknown>(`/api/v1/interviews/sessions/${voiceSessionId}/voice-access`, {
-      accessToken: session.accessToken, onSessionRefreshed, retryOn401: true
-    });
-    return VoiceInterviewAccessSchema.parse(result).allowed;
-  }, [voiceSessionId, session.candidateProfile, session.accessToken, onSessionRefreshed]);
 
   const loadSessionsAndCompanies = useCallback(async () => {
     try {
@@ -257,17 +244,12 @@ export function InterviewSessionSection({
     }
   };
 
-  const handleSubmitAnswer = async (
-    requestAssistance: SubmitInterviewAnswerRequest["requestAssistance"],
-    text = answerText,
-    answerMode: SubmitInterviewAnswerRequest["answerMode"] = voiceDraftTurn.current === activeTurn?.id ? "VOICE" : "TEXT"
-  ) => {
+  const handleSubmitAnswer = async (requestAssistance: SubmitInterviewAnswerRequest["requestAssistance"]) => {
     if (!activeSession || !activeTurn || activeTurn.candidateAnswerText !== null ||
-      busy || submitting.current || !text.trim() || (codingChallenge && !codeSnippet.trim())) return;
+      busy || submitting.current || !answerText.trim() || (codingChallenge && !codeSnippet.trim())) return;
     const body = {
       turnId: activeTurn.id,
-      answerText: text.trim(),
-      answerMode,
+      answerText: answerText.trim(),
       codeSnippet: codeSnippet.trim() ? codeSnippet : undefined,
       codeLanguage: codeSnippet.trim() ? (codingChallenge ? sandboxLanguage : codeLanguage) : undefined,
       requestAssistance
@@ -294,7 +276,6 @@ export function InterviewSessionSection({
         }
       );
       pendingSubmission.current = null;
-      voiceDraftTurn.current = null;
       updateActiveSession(res.session);
       setAnswerText("");
       setCodeSnippet("");
@@ -309,13 +290,6 @@ export function InterviewSessionSection({
       submitting.current = false;
       setBusy(false);
     }
-  };
-
-  const handleVoiceTranscript = (turnId: string, text: string, autoSubmit: boolean) => {
-    if (activeTurn?.id !== turnId || activeSession?.status !== "IN_PROGRESS" || busy) return;
-    voiceDraftTurn.current = turnId;
-    setAnswerText(text);
-    if (autoSubmit) void handleSubmitAnswer("NONE", text, "VOICE");
   };
 
   const handleFetchReport = async () => {
@@ -479,13 +453,9 @@ export function InterviewSessionSection({
               <div className="space-y-5 p-5 sm:p-7">
                 <div>
                   <label htmlFor="interview-answer" className={labelStyle}>Your answer</label>
-                  <textarea id="interview-answer" aria-label="Interview answer" rows={6} maxLength={20000} value={answerText} onChange={(e) => {
-                    if (!e.target.value.trim()) voiceDraftTurn.current = null;
-                    setAnswerText(e.target.value);
-                  }} placeholder="Talk through your approach, explain your choices, and use a concrete example from your work." className={`${fieldStyle} resize-y leading-7 placeholder:text-slate-400`} />
+                  <textarea id="interview-answer" aria-label="Interview answer" rows={6} maxLength={20000} value={answerText} onChange={(e) => setAnswerText(e.target.value)} placeholder="Talk through your approach, explain your choices, and use a concrete example from your work." className={`${fieldStyle} resize-y leading-7 placeholder:text-slate-400`} />
                   <p className="mt-2 text-sm text-slate-600">Take your time. Explain what you did, why you chose that approach, and what you learned.</p>
                 </div>
-                {activeTurn?.candidateAnswerText === null && session.candidateProfile && <VoiceInterviewControls key={activeSession.id} turnId={activeTurn.id} prompt={activeSession.currentPromptText} busy={busy} requiresCode={Boolean(codingChallenge)} checkVoiceAccess={checkVoiceAccess} onManageConsent={onManageVoiceConsent} onTranscript={handleVoiceTranscript} />}
                 {(activeSession.currentQuestionMeta?.questionCategory === "CODING" || activeSession.currentQuestionMeta?.questionCategory === "DEBUGGING") && (
                   <div className="space-y-4">
                     {codingChallenge && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-700">
