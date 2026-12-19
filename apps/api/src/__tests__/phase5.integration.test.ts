@@ -233,6 +233,28 @@ describe("Phase 5 live end-to-end interview lifecycle, deterministic engine, res
     await prisma.$disconnect();
   });
 
+  it("refuses unavailable or unverified resume evidence before creating a resume-only plan", async () => {
+    const payload = { mode: "RESUME", resumeId: resumeAId, targetQuestionCount: 3 };
+    const send = () => request(app).post("/api/v1/interviews/sessions").set("authorization", `Bearer ${candAToken}`).send(payload);
+    const before = await prisma.companyQuestionSet.count({ where: { resumeId: resumeAId } });
+    const original = await prisma.resume.findUniqueOrThrow({ where: { id: resumeAId } });
+    try {
+      await prisma.resume.update({ where: { id: resumeAId }, data: { isActive: false } });
+      expect((await send()).status).toBe(404);
+      await prisma.resume.update({ where: { id: resumeAId }, data: { isActive: true, scanStatus: "PENDING" } });
+      expect((await send()).status).toBe(400);
+      await prisma.resume.update({ where: { id: resumeAId }, data: { scanStatus: "CLEAN", expiresAt: new Date(0) } });
+      expect((await send()).status).toBe(404);
+      await prisma.resume.update({ where: { id: resumeAId }, data: { expiresAt: original.expiresAt } });
+      await prisma.resumeClaim.updateMany({ where: { resumeId: resumeAId }, data: { evidenceVerified: false } });
+      expect((await send()).status).toBe(400);
+      expect(await prisma.companyQuestionSet.count({ where: { resumeId: resumeAId } })).toBe(before);
+    } finally {
+      await prisma.resume.update({ where: { id: resumeAId }, data: { isActive: original.isActive, scanStatus: original.scanStatus, expiresAt: original.expiresAt } });
+      await prisma.resumeClaim.updateMany({ where: { resumeId: resumeAId }, data: { evidenceVerified: true } });
+    }
+  });
+
   it("runs a resume-only plan without company or role, retaining ownership, recovery and evaluated feedback", async () => {
     const payload = { mode: "RESUME", resumeId: resumeAId, targetQuestionCount: 3, targetDurationSec: 600, maxFollowUpsPerQuestion: 0 };
     const denied = await request(app).post("/api/v1/interviews/sessions").set("authorization", `Bearer ${candBToken}`).send(payload);

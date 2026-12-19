@@ -203,6 +203,26 @@ test.describe("candidate interview journey", () => {
     await page.getByRole("button", { name: "End voice interview" }).click();
   });
 
+  test("starts resume-only text practice without a company and exposes answer feedback", async ({ page }) => {
+    await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
+    await page.getByRole("button", { name: "Interview practice", exact: true }).click();
+    await page.getByRole("button", { name: "Text and coding", exact: true }).click();
+    await expect(page.getByRole("radio", { name: /My resume & projects/ })).toBeChecked();
+    await expect(page.getByLabel("Company to prepare for")).toHaveCount(0);
+    await expect(page.getByLabel("Target role", { exact: true })).toHaveCount(0);
+    await page.getByLabel("Choose your resume").selectOption({ label: "jordan-rivera-demo-resume.pdf" });
+    await page.getByLabel("Target number of questions").fill("3");
+    await page.getByRole("button", { name: "Start practice interview", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Your resume & projects", exact: true })).toBeVisible();
+    await expect(page.getByText(/Your resume states:/).first()).toBeVisible();
+    await page.getByLabel("Interview answer").fill("I implemented the PostgreSQL outbox worker. I used a database transaction to write the event and business change atomically, with idempotency keys and bounded retries for duplicate deliveries. I tested rollback and duplicate events. The trade-off was polling latency and additional storage.");
+    await page.getByRole("button", { name: "Submit answer", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Answer recorded" })).toBeVisible();
+    await page.getByText("Review your answers", { exact: false }).click();
+    await expect(page.getByText(/Evaluation provider:/).first()).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
+  });
+
   test("starts a company-grounded interview and records an evaluated answer", async ({
     page
   }) => {
