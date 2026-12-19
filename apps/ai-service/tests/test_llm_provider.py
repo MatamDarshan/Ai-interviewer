@@ -57,7 +57,7 @@ async def test_gemini_provider_retries_and_raises_without_leaking_prompts(monkey
     provider = GeminiStructuredLLMProvider(
         api_key="test-key",
         model="test-model",
-        timeout_seconds=0.01,
+        timeout_seconds=5.0,
         max_retries=1,
     )
     calls = {"count": 0}

@@ -1,0 +1,32 @@
+Local Voice LLM — మెరుగుదల మరియు training plan
+
+ప్రస్తుత స్థితి
+
+ఈ project pretrained Liquid AI LFM2.5-Audio-1.5B modelని స్థానికంగా inference కోసం వాడుతుంది. Projectలో model weightsకి training లేదా fine-tuning చేయలేదు. Voice exchange పనిచేస్తుందని పరీక్షించాం. Interview qualityకి స్వతంత్ర benchmark ఇంకా లేదు.
+
+1. ముందు benchmark సిద్ధం చేయండి
+
+• Consent ఉన్న, వ్యక్తిగత వివరాలు తీసేసిన resumes మరియు spoken answersతో ఒక చిన్న test set తయారు చేయండి. భిన్నమైన projects, languages, skills, answer lengths ఉండాలి.
+• ప్రతి testకి intro వచ్చిందా, follow-up నిజంగా ముందు answerకి సంబంధించినదా, resume evidenceకి question సరిపోతుందా, projects/skills ఎంత cover అయ్యాయి, repeat questions వచ్చాయా అని నమోదు చేయండి.
+• First audio latency, follow-up latency, mic auto-submit success, turn మధ్యలో ఆగిపోవడం కూడా కొలవండి. Generation time, playback durationని విడిగా నమోదు చేయండి.
+• Model లేదా prompt మార్చినా అదే test setతో మళ్లీ run చేయండి. Training examplesలో benchmark setని కలపవద్దు.
+
+2. Weights మార్చకుండానే ముందుగా మెరుగుపరచండి
+
+• ప్రతి resume projectకి ఒక ప్రశ్న slot ఇవ్వండి. ఎక్కువ skills ఉంటే సంబంధిత skillsని group చేయండి. ప్రశ్న అడిగిన topic, answer evidence వచ్చిన topic వేర్వేరుగా track చేయండి.
+• తదుపరి questionలో ముందు answerకి సంబంధించిన ఒక concrete detailని ఉపయోగించండి. మిగిలిన resume topicతో సంబంధం ఉంటే దాన్ని కలపండి. ప్రతి turnలో ఒక స్పష్టమైన ప్రశ్న మాత్రమే అడగండి.
+• మంచి intro, project follow-up, clarification, closingకి చిన్న examples జోడించండి. Questions సగంలో కట్ అవుతున్నాయా, సహజంగా వినిపిస్తున్నాయా అనేది audio విని చెక్ చేయండి.
+• Model, runtime, prompt, topic planner versions నమోదు చేయండి. కొత్త model versionని separate environmentలో benchmark చేసి, quality మరియు latency మెరుగయ్యాక మాత్రమే main appకి మార్చండి.
+
+3. ఎప్పుడు fine-tune చేయాలి?
+
+• Prompt మరియు planner సరిచేసిన తర్వాత కూడా ఒకే రకమైన సమస్యలు తరచుగా వస్తే fine-tuning పరిశీలించండి. ఉదాహరణగా, సమాధానానికి సంబంధం లేని follow-ups లేదా ఒకే topicని మళ్లీ మళ్లీ అడగడం.
+• Interviewerకి ముందు turn, candidate spoken answer, resume evidence, కావాల్సిన spoken follow-up కలిగిన examples ఉపయోగించండి. Candidate voice లేదా resume training కోసం వాడే ముందు ప్రత్యేక consent తీసుకోండి. Names, contacts వంటి వివరాలు తీసేసి access పరిమితం చేయండి.
+• Releaseకి సంబంధించిన official model documentation, training support, license పరిశీలించండి. Supported అయితే చిన్న adapter fine-tuneతో మొదలుపెట్టండి. Audio-to-audio behaviorని విడిగా evaluate చేయండి.
+• Laptop RTX 3050కి 4 GB VRAM ఉంది. ప్రస్తుతం inference కూడా దాదాపు మొత్తం dedicated memory వాడుతోంది. Trainingని వేరే GPU environmentలో చేసి, ఎంచుకున్న checkpoint లేదా adapterని తర్వాత laptopలో offline inferenceకు test చేయండి.
+
+4. Deploy చేసే ముందు
+
+• Current modelతో కొత్త versionని held-out interviewsపై పోల్చండి. Follow-up relevance, topic coverage, audio clarity మెరుగై, latency మరియు memory అంగీకరించిన పరిమితుల్లో ఉన్నప్పుడు కొత్త versionని main appకి మార్చండి.
+• పాత checkpoint, prompt settings, runtime configuration అందుబాటులో ఉంచండి. కొత్త versionలో regression వస్తే తిరిగి పాత versionకి వెళ్లొచ్చు.
+• Model మారినా ఒక నిజమైన browser microphone sessionలో intro → spoken answer → follow-up → listening → end క్రమాన్ని చెక్ చేయండి.

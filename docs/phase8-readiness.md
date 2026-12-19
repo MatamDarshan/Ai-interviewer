@@ -10,7 +10,7 @@ Scope: production readiness for the existing Phase 1–7 system. No Phase 9 feat
 | :-- | :-- | :-- |
 | Local development / demo | **Go** | Full local stack and demo seed verified. |
 | Local production-parity staging | **Go** | Compose + Caddy TLS stack deployed on `https://localhost:9443`; all dependencies healthy; 5/5 browser/axe tests passed. Staging used the deterministic mock AI provider. |
-| Public production | **Conditional / not fully verified** | Deployment mechanics, migrations, TLS config, health checks, backups, and recovery were verified. Real Gemini generation was not verified because no `GEMINI_API_KEY` was supplied. The GitHub Actions workflow was authored but not executed on a remote runner. |
+| Public production | **Conditional** | Local checks cover deployment mechanics, migrations, TLS configuration, health checks, backup and recovery, and live Gemini with synthetic inputs. The target deployment and its CI results still require verification. |
 
 Production is **not** claimed as fully verified on the basis of builds or mocked AI output.
 
@@ -72,7 +72,7 @@ The integration, browser, and staging runs above used `LLM_PRIMARY_PROVIDER=mock
 
 ## Changed files and areas
 
-The Phase 8 work is uncommitted on branch `chore/project-import`. The intended feature branch has not been created and no commit was made.
+The Phase 8 baseline is on `chore/project-import` in commit `188c26b`.
 
 - Shared contracts: `packages/shared-contracts/src/ai-service.ts`, `packages/shared-contracts/src/health.ts`.
 - API: `app.ts`, `config/env.ts`, `lib/hmac.ts`, `lib/hmac.test.ts`, `lib/logger.ts`, `lib/dependencyHealth.ts` (new), `lib/metrics.ts` (new), `middleware/errorHandler.ts`, `modules/admin/admin.router.ts`, `modules/health/health.router.ts`, `modules/interview-sessions/interviewSession.service.ts`, `server.ts`, `scripts/seedDemo.ts` (new), `package.json`, and the Phase 5 integration test.
@@ -83,12 +83,12 @@ The Phase 8 work is uncommitted on branch `chore/project-import`. The intended f
 
 ## Remaining limitations
 
-1. **Real Gemini is unverified.** `GEMINI_API_KEY` was empty for the entire final verification. Mock results are labelled and never generated when the provider fails. Production mode rejects `LLM_PRIMARY_PROVIDER=mock`, so a production deployment without a valid key will fail closed rather than fabricate output.
-2. **Remote CI was not executed.** `.github/workflows/ci.yml` defines Node quality, Python, live integration, and Playwright/axe jobs, but only local equivalents were run. The first remote run is still required.
+1. **Live Gemini validation is local.** A subsequent run returned Gemini results for synthetic resume analysis, question generation, and answer evaluation using the configured provider. Repeat those checks with the target environment's credentials and model before release.
+2. **Remote CI needs a green run for the updated code.** The run for `c1ebdcc` passed the Node, Python, and live integration jobs. Playwright/axe flagged the interview timer's text contrast, which the current workspace fixes. [GitHub Actions browser job](https://github.com/MatamDarshan/Ai-interviewer/actions/runs/50344452938/job/155305276693)
 3. **No remote staging host.** Staging is a local production-parity Compose stack. Public DNS, ACME certificates, firewall rules, and an external TLS host were not exercised.
 4. **Code runner isolation.** The broker needs the host Docker socket. It should run on a dedicated runner host in production; the local stack shares the daemon.
 5. **No load, soak, or penetration testing.** Resource limits, timeouts, and rate limits are configured, but capacity and adversarial testing remain open.
-6. **Voice interview path not covered by browser E2E.** Phase 7 code is preserved and unit/integration coverage exists, but browser tests focus on text/coding interview, auth, admin, profile, resume, and axe checks.
+6. **Physical microphone validation.** The Chromium browser suite covers voice playback, transcription, auto-submission, progression, and cancellation through simulated browser speech and the running interview API. Physical microphone checks remain open for browsers intended for deployment.
 7. **Provider version warning.** The Qdrant Python client reports a compatibility warning against the deployed Qdrant server version; it did not affect the verified flows, but versions should be aligned before long-term production use.
 8. **Backups are local and unencrypted at rest by default.** Copy them off-host and encrypt them as part of operations.
 9. **Migrations are forward-only.** A rollback that crosses a schema change requires restoring a matching PostgreSQL backup.
@@ -105,4 +105,4 @@ The Phase 8 work is uncommitted on branch `chore/project-import`. The intended f
 
 ## Bottom line
 
-Phase 8 delivers a reproducible, security-hardened, observable system that is ready for local demo and production-parity staging, with real operational tooling for backup, restore, rollback, migrations, and TLS. Public production readiness is **conditional**: the deployment mechanics are verified, but real Gemini behavior and remote CI must be proven before calling production fully ready.
+Phase 8 delivers tooling for local demos, production-parity staging, backup, restore, rollback, migrations, and TLS. Public production readiness depends on verification in the target environment, including CI, deployment, and provider credentials.

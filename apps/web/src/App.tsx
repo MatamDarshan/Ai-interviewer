@@ -76,7 +76,7 @@ function DependencyRow({ name, dep }: { name: string; dep: DependencyHealth }) {
 
 export default function App() {
   const [tab, setTab] = useState<ActiveTab>("overview");
-  const [interviewChannel, setInterviewChannel] = useState<"text" | "voice">("text");
+  const [interviewChannel, setInterviewChannel] = useState<"text" | "voice">("voice");
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +101,7 @@ export default function App() {
 
   const [resumes, setResumes] = useState<ResumeListItemDto[]>([]);
   const [selectedResume, setSelectedResume] = useState<ResumeDetailDto | null>(null);
+  const [resumesLoading, setResumesLoading] = useState(true);
   const [uploadingResume, setUploadingResume] = useState(false);
 
   const [adminUsers, setAdminUsers] = useState<UserSummary[]>([]);
@@ -171,6 +172,7 @@ export default function App() {
   }, []);
 
   const loadResumes = useCallback(async (token: string) => {
+    setResumesLoading(true);
     try {
       const res = await apiFetch<{ items: ResumeListItemDto[] }>("/api/v1/resumes", {
         accessToken: token,
@@ -191,6 +193,8 @@ export default function App() {
       }
     } catch (err) {
       handleError(err);
+    } finally {
+      setResumesLoading(false);
     }
   }, []);
 
@@ -232,6 +236,7 @@ export default function App() {
       setConsents([]);
       setResumes([]);
       setSelectedResume(null);
+      setResumesLoading(true);
       setAdminUsers([]);
       setAuditLogs([]);
       return;
@@ -829,6 +834,8 @@ export default function App() {
             </div>}
             {session.candidateProfile && interviewChannel === "voice" ? <LocalVoiceInterview
               key={session.user.id}
+              resume={selectedResume}
+              resumeLoading={resumesLoading}
               allowed={consents.find((consent) => consent.candidateId === session.candidateProfile?.id &&
                 consent.sessionId === null && consent.consentType === "MICROPHONE_STREAMING")?.granted === true}
               onManageConsent={() => setTab("candidate")}

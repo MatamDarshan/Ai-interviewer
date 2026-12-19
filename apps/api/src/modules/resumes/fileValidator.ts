@@ -1,4 +1,5 @@
 import AdmZip from "adm-zip";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef } from "pdf-lib";
 
 export type AllowedResumeMime =
   | "application/pdf"
@@ -17,11 +18,32 @@ const DANGEROUS_PDF_TOKENS = [
   /\/JavaScript\b/i,
   /\/JS\b/i,
   /\/Launch\b/i,
-  /\/OpenAction\b/i,
   /\/AA\b/,
   /\/RichMedia\b/i,
   /\/XFA\b/i
 ];
+const PDF_OPEN_ACTION = /\/OpenAction\b/i;
+const OPEN_ACTION = PDFName.of("OpenAction");
+const ACTION_TYPE = PDFName.of("S");
+const ACTION_DESTINATION = PDFName.of("D");
+const TYPE = PDFName.of("Type");
+
+async function isLocalPageOpenAction(buffer: Buffer): Promise<boolean> {
+  try {
+    const pdf = await PDFDocument.load(buffer, { throwOnInvalidObject: true, updateMetadata: false });
+    const action = pdf.catalog.lookupMaybe(OPEN_ACTION, PDFDict);
+    if (!action || action.get(ACTION_TYPE) !== PDFName.of("GoTo")) return false;
+    if (action.keys().some((key) => key !== ACTION_TYPE && key !== ACTION_DESTINATION && key !== TYPE)) return false;
+    if (action.has(TYPE) && action.get(TYPE) !== PDFName.of("Action")) return false;
+
+    const destination = action.lookupMaybe(ACTION_DESTINATION, PDFArray);
+    if (!destination || destination.size() !== 2 || destination.get(1) !== PDFName.of("Fit")) return false;
+    const page = destination.get(0);
+    return page instanceof PDFRef && pdf.getPages().some(({ ref }) => ref === page);
+  } catch {
+    return false;
+  }
+}
 
 function sanitizeFilename(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 200) || "resume";
@@ -31,12 +53,12 @@ export function normalizeOriginalFilename(name: string): string {
   return sanitizeFilename(name);
 }
 
-export function validateResumeFile(params: {
+export async function validateResumeFile(params: {
   filename: string;
   declaredMime: string;
   buffer: Buffer;
   maxSizeBytes: number;
-}): FileValidationResult {
+}): Promise<FileValidationResult> {
   const { filename, declaredMime, buffer, maxSizeBytes } = params;
 
   if (!buffer || buffer.length === 0) {
@@ -92,6 +114,14 @@ export function validateResumeFile(params: {
           reason: `PDF contains disallowed active content construct (${pattern.source})`
         };
       }
+    }
+    const openActions = fullLatin.match(new RegExp(PDF_OPEN_ACTION.source, "gi"));
+    if (openActions && (openActions.length !== 1 || !await isLocalPageOpenAction(buffer))) {
+      return {
+        valid: false,
+        suspicious: true,
+        reason: "PDF contains a disallowed automatic opening action"
+      };
     }
 
     return {

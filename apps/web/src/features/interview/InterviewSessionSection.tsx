@@ -410,7 +410,7 @@ export function InterviewSessionSection({
               </div>
               <div className="space-y-2 text-right">
                 <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${activeSession.status === "COMPLETED" ? "bg-emerald-50 text-emerald-800" : activeSession.status === "INCOMPLETE" || activeSession.status === "CANCELLED" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}>{displayLabel(activeSession.status)}</span>
-                <p className="font-mono text-sm tabular-nums text-slate-600" aria-label="Elapsed time and time budget">{formatClock(liveSec)} <span className="text-slate-400">/ {formatClock(totalBudget)}</span></p>
+                <p className="font-mono text-sm tabular-nums text-slate-600" aria-label="Elapsed time and time budget">{formatClock(liveSec)} / {formatClock(totalBudget)}</p>
               </div>
             </div>
             {activeSession.incompletionReason && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{activeSession.incompletionReason}</p>}

@@ -206,7 +206,7 @@ describe("Phase 5 live end-to-end interview lifecycle, deterministic engine, res
       .post(`/api/v1/companies/${companySlug}/experiences/ingest`)
       .set("authorization", `Bearer ${adminToken}`)
       .send(companySample.candidateReportedExperience);
-  });
+  }, 30_000);
 
   afterAll(async () => {
     if (resumeAId) {

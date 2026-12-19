@@ -333,7 +333,7 @@ export function createResumeService(deps: ResumeServiceDeps = {}) {
         }
       }
 
-      const validation = validateResumeFile({
+      const validation = await validateResumeFile({
         filename: safeFilename,
         declaredMime: params.declaredMime,
         buffer: params.buffer,

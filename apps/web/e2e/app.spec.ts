@@ -110,7 +110,6 @@ test.describe("candidate interview journey", () => {
   test("opens local voice practice without a typed answer or transcript", async ({ page }) => {
     await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
     await page.getByRole("button", { name: "Interview practice" }).click();
-    await page.getByRole("button", { name: "Local voice", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Local voice interview" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start local voice interview" })).toBeEnabled();
     await expect(page.getByRole("textbox")).toHaveCount(0);
@@ -119,12 +118,98 @@ test.describe("candidate interview journey", () => {
     await expect(page.getByLabel("Choose your resume")).toBeVisible();
   });
 
+  test("listens after each question and automatically sends successive spoken answers", async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (constraints) => {
+        if (!constraints?.audio) return original(constraints);
+        const context = new AudioContext();
+        await context.resume();
+        const stream = context.createMediaStreamDestination();
+        const tone = context.createOscillator();
+        const gain = context.createGain();
+        const backgroundNoise = 0.012;
+        gain.gain.value = backgroundNoise;
+        tone.connect(gain).connect(stream);
+        tone.start();
+        window.addEventListener("voice-test-noise", () => {
+          gain.gain.setValueAtTime(0.15, context.currentTime);
+          gain.gain.setValueAtTime(backgroundNoise, context.currentTime + 0.08);
+        });
+        window.addEventListener("voice-test-speak", () => {
+          gain.gain.setValueAtTime(0.15, context.currentTime);
+          gain.gain.setValueAtTime(backgroundNoise, context.currentTime + 0.55);
+        });
+        return stream.stream;
+      };
+    });
+    const id = "a".repeat(32);
+    const endpoints: string[] = [];
+    const wav = Buffer.alloc(44 + 48000);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(24000, 24);
+    wav.writeUInt32LE(48000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(wav.length - 44, 40);
+    await page.route("http://127.0.0.1:8210/sessions**", async (route) => {
+      const request = route.request();
+      const headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type"
+      };
+      if (request.method() === "OPTIONS" || request.method() === "DELETE") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      const endpoint = new URL(request.url()).pathname.split("/").at(-1)!;
+      endpoints.push(endpoint);
+      if (endpoint === "sessions") {
+        expect(request.postDataJSON().projects.length).toBeGreaterThan(0);
+        await route.fulfill({ status: 201, headers, json: { id } });
+        return;
+      }
+      if (endpoint === "audio") expect(request.postDataBuffer()?.subarray(0, 4).toString()).toBe("RIFF");
+      await route.fulfill({ headers, contentType: "audio/wav", body: wav });
+    });
+
+    await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
+    await page.getByRole("button", { name: "Interview practice" }).click();
+    await page.getByRole("button", { name: "Start local voice interview" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "The interviewer is speaking." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Finish speaking" })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Listening. Speak" })).toBeVisible();
+    expect(endpoints).toEqual(["sessions", "opening"]);
+    await page.getByRole("button", { name: "Replay question" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "The interviewer is speaking." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Listening. Speak" })).toBeVisible();
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event("voice-test-noise"));
+      await new Promise((resolve) => window.setTimeout(resolve, 1800));
+    });
+    expect(endpoints).toEqual(["sessions", "opening"]);
+    for (let turn = 1; turn <= 2; turn++) {
+      await page.evaluate(() => window.dispatchEvent(new Event("voice-test-speak")));
+      await expect.poll(() => endpoints.filter((endpoint) => endpoint === "audio")).toHaveLength(turn);
+      await expect(page.getByRole("status").filter({ hasText: "Listening. Speak" })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "End voice interview" }).click();
+  });
+
   test("starts a company-grounded interview and records an evaluated answer", async ({
     page
   }) => {
     test.setTimeout(150_000);
     await signIn(page, CANDIDATE_EMAIL, CANDIDATE_PASSWORD);
     await page.getByRole("button", { name: "Interview practice" }).click();
+    await page.getByRole("button", { name: "Text and coding", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Make your next interview a practice run." })).toBeVisible();
     await page.getByRole("radio", { name: /A specific company/ }).check();
 

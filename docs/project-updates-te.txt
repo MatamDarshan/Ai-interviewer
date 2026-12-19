@@ -1,0 +1,40 @@
+AI Autonomous Interviewer — ఇప్పటివరకు చేసిన updates
+
+1. Website ఎలా పనిచేస్తుంది
+
+• Candidate sign in చేసిన తర్వాత My profileలో వివరాలు, Privacy & Consent Records కనిపిస్తాయి.
+• My resumeలో PDF లేదా DOCX upload చేయొచ్చు. App file structure చెక్ చేసి, malware scan తర్వాత resumeని encrypted storageలో ఉంచుతుంది. Resume analysisలో గుర్తించిన projects, technologies, skills కనిపిస్తాయి.
+• Interview practiceలో Local Voice ముందుగా తెరుచుకుంటుంది. Text and Coding వేరే optionగా అందుబాటులో ఉంది. అందులో My resume & projects లేదా A specific company ఎంచుకోవచ్చు.
+• Text and Codingలో backend interview plan, timer, topic coverage నియంత్రిస్తుంది. సమాధానం ముందుగా save అవుతుంది. AI service wording, evaluation, feedbackలో సహాయపడుతుంది. Coding answers isolated runnerలో test casesపై run అవుతాయి. Session ముగిసిన తర్వాత review, report చూడొచ్చు.
+• Company prepలో role-specific preparation చూడొచ్చు. Admin & Auditలో permissions ఉన్నవారు users, roles, audit activity చూడొచ్చు.
+
+2. Local Voice interview
+
+• Voice modeలో interviewer ముందుగా పరిచయం అడుగుతుంది. మొదటి question కోసం model generation అవసరం లేకుండా ముందే సిద్ధం చేసిన audio clip play అవుతుంది.
+• మొదటి question పూర్తయ్యాక mic listeningకి వస్తుంది. మీరు మాట్లాడి కొద్దిసేపు ఆగితే answer ఆటోమేటిక్‌గా submit అవుతుంది. Pause detect కాకపోతే Finish speaking నొక్కొచ్చు.
+• Reply పూర్తయ్యాక mic మళ్లీ listeningకి వస్తుంది. End voice interview నొక్కితే session ముగిసి mic release అవుతుంది.
+• Resume analysis పూర్తయ్యాక అందులోని project names, skills, languages, technologies, explicit technical concepts, certifications ఆధారంగా interview topics సిద్ధమవుతాయి. Project questionsకి ప్రాధాన్యం ఇస్తుంది. Resume లేకపోతే general practice అందుబాటులో ఉంటుంది.
+• Sessionలో గరిష్ఠంగా 12 spoken answers ఉన్నాయి. Resumeలో ఉన్న ప్రతి అంశంపై తప్పకుండా ప్రశ్న వస్తుందని హామీ లేదు. Model అడిగిన questions, topic coverage వేర్వేరు sessionsలో మారవచ్చు.
+• Browser mic audioని loopback APIకి పంపుతుంది. Pretrained Liquid AI LFM2.5-Audio-1.5B model ఈ కంప్యూటర్‌లోనే audio reply తయారు చేస్తుంది. Local Voice screenలో answer textbox, transcript, scored report ఉండవు. ఈ projectలో model weightsని మళ్లీ train చేయలేదు.
+
+3. Windows setup మరియు GPU
+
+• Windows checkpoint pathని model loader filesystem pathగా స్వీకరించేలా సరిచేశాం. Official main checkpoint checksum verify అయింది. Model offline cache నుంచి load అవుతుంది.
+• RTX 3050 Laptop GPUకి CUDA runtime ఏర్పాటు చేశాం. Model generation GPUపై జరుగుతుంది. Audio preprocessing, conversation state, waveform decoding CPUపై ఉంటాయి.
+• పాత baselineలో opening question CPUపై 92 సెకన్లు, GPUపై 53 సెకన్లు పట్టింది. Follow-up CPUపై 150 సెకన్లు, GPUపై 73 సెకన్లు పట్టింది.
+• తాజా flowలో bundled intro audio loopback API నుంచి 0.1 సెకనుకంటే తక్కువలో వచ్చింది. అదే sessionలో రెండు synthesized spoken answersకి GPU replies 47.0, 43.7 సెకన్లలో వచ్చాయి. ఇవి test measurements. మీ hardware load, answer length బట్టి మారవచ్చు.
+• Benchmarkలో 4 GB dedicated GPU memory దాదాపు మొత్తం వాడింది. CUDA startup instructions కోసం docs/local-voice-wip.md చూడండి.
+
+4. Resume PDF quarantine fix
+
+• పరీక్షించిన రెండు resume PDFsలో GitHub links ఉన్నాయి. Blockకి కారణం link కాదు. PDF తెరవగానే అదే documentలోని pageకి వెళ్లే GoTo actionని పాత rule block చేసింది.
+• Parserతో verify చేసిన అదే PDFలోని Fit page destinationని మాత్రమే ఈ exception అనుమతిస్తుంది. Automatic external actions, embedded scripts, ClamAV scanningపై ఉన్న protections కొనసాగుతాయి.
+• రెండు PDF copies కొత్త validatorలో పాస్ అయ్యాయి. GitHub linkతో ఉన్న local destination, automatic external action rejection, script quarantine regression tests పాస్ అయ్యాయి. Local APIని మార్చిన buildతో restart చేశాం. మీ account నుంచి కొత్త upload ఈ checksలో భాగంగా submit చేయలేదు.
+
+5. Verification మరియు ఇంకా చేయాల్సినది
+
+• Project baselineలో build, typecheck, 39 Node unit tests, 13 API integration tests, 7 browser checks పాస్ అయ్యాయి. AI service Python suiteలో 33 passed, 1 skipped. Integration/browser runsలో mock AI వాడినవి ఉన్నాయి.
+• తాజా voice మార్పులకు web build, route-order test, Chromiumలో two-turn simulated microphone test పాస్ అయ్యాయి. Live GPU API synthesized inputతో వరుస replies ఇచ్చింది. తాజా PDF మార్పులకు API build, resume unit tests పాస్ అయ్యాయి.
+• మీ physical micతో చివరి hands-on check చేయాలి. Website http://localhost:5173 తెరిచి sign in చేయండి. My resumeలో analyzed resume ఎంచుకోండి. Interview practice → Local voice → Start local voice interview తెరిచి microphone permission ఇవ్వండి. పరిచయ ప్రశ్న ముగిసాక Listening కనిపిస్తుంది. చిన్న answer చెప్పి pause ఇవ్వండి. Follow-up వినిపించి mic మళ్లీ listeningకి రావడం చెక్ చేయండి.
+
+Local LLM మెరుగుదల, training plan కోసం docs/local-llm-training-plan-te.txt చూడండి.

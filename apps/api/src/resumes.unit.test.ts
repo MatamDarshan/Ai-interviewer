@@ -3,6 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import AdmZip from "adm-zip";
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { afterAll, describe, expect, it } from "vitest";
 import { ClamAvScanner } from "./modules/resumes/clamavScanner.js";
 import { validateResumeFile } from "./modules/resumes/fileValidator.js";
@@ -39,9 +40,38 @@ describe("Phase 2B file validation, storage encryption, and ClamAV protocol", ()
     }
   });
 
-  it("validates clean PDF and DOCX files and rejects invalid or suspicious files", () => {
+  it("accepts a PDF with a local opening destination and a clickable project link", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    const link = pdf.context.register(pdf.context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [0, 0, 100, 20],
+      A: { S: "URI", URI: PDFString.of("https://github.com/example/project") }
+    }));
+    page.node.set(PDFName.of("Annots"), pdf.context.obj([link]));
+    pdf.catalog.set(PDFName.of("OpenAction"), pdf.context.register(pdf.context.obj({
+      S: "GoTo",
+      D: [page.ref, PDFName.of("Fit")]
+    })));
+    const validate = async () => validateResumeFile({
+      filename: "resume.pdf",
+      declaredMime: "application/pdf",
+      buffer: Buffer.from(await pdf.save({ useObjectStreams: false })),
+      maxSizeBytes: 1024 * 1024
+    });
+    await expect(validate()).resolves.toMatchObject({ valid: true, suspicious: false });
+
+    pdf.catalog.set(PDFName.of("OpenAction"), pdf.context.obj({
+      S: "URI",
+      URI: PDFString.of("https://example.com")
+    }));
+    await expect(validate()).resolves.toMatchObject({ valid: false, suspicious: true });
+  });
+
+  it("validates clean PDF and DOCX files and rejects invalid or suspicious files", async () => {
     const cleanPdf = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF");
-    const pdfRes = validateResumeFile({
+    const pdfRes = await validateResumeFile({
       filename: "resume.pdf",
       declaredMime: "application/pdf",
       buffer: cleanPdf,
@@ -51,7 +81,7 @@ describe("Phase 2B file validation, storage encryption, and ClamAV protocol", ()
     expect(pdfRes.detectedMime).toBe("application/pdf");
 
     const jsPdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /OpenAction << /S /JavaScript >> >>\n%%EOF");
-    const jsRes = validateResumeFile({
+    const jsRes = await validateResumeFile({
       filename: "evil.pdf",
       declaredMime: "application/pdf",
       buffer: jsPdf,
@@ -61,7 +91,7 @@ describe("Phase 2B file validation, storage encryption, and ClamAV protocol", ()
     expect(jsRes.suspicious).toBe(true);
 
     const spoofedPdf = Buffer.from("MZ\x90\x00ThisIsAnExecutable");
-    const spoofRes = validateResumeFile({
+    const spoofRes = await validateResumeFile({
       filename: "fake.pdf",
       declaredMime: "application/pdf",
       buffer: spoofedPdf,
@@ -71,7 +101,7 @@ describe("Phase 2B file validation, storage encryption, and ClamAV protocol", ()
     expect(spoofRes.suspicious).toBe(true);
 
     const cleanDocx = makeMinimalDocx();
-    const docxRes = validateResumeFile({
+    const docxRes = await validateResumeFile({
       filename: "cv.docx",
       declaredMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       buffer: cleanDocx,
@@ -80,7 +110,7 @@ describe("Phase 2B file validation, storage encryption, and ClamAV protocol", ()
     expect(docxRes.valid).toBe(true);
 
     const macroDocx = makeMinimalDocx({ includeMacro: true });
-    const macroRes = validateResumeFile({
+    const macroRes = await validateResumeFile({
       filename: "macro.docx",
       declaredMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       buffer: macroDocx,
@@ -89,7 +119,7 @@ describe("Phase 2B file validation, storage encryption, and ClamAV protocol", ()
     expect(macroRes.valid).toBe(false);
     expect(macroRes.suspicious).toBe(true);
 
-    const badExt = validateResumeFile({
+    const badExt = await validateResumeFile({
       filename: "script.sh",
       declaredMime: "text/plain",
       buffer: Buffer.from("echo hi"),
